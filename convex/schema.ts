@@ -15,6 +15,7 @@ import { editorialReason, reviewSnapshot } from "./lib/questionReviewValidators"
 import { qualityCheckSnapshot } from "./lib/qualityCheck";
 import { generationProgressStage } from "./lib/generationProgress";
 import { rateLimitTables } from "convex-helpers/server/rateLimit";
+import { occasionCopyFields, occasionStatus } from "./lib/occasions";
 
 const questionSource = v.union(
   v.literal("ai"),
@@ -643,6 +644,23 @@ export default defineSchema({
     clerkId: v.string(),
     deletedAt: v.number(),
   }).index("by_clerkId", ["clerkId"]),
+
+  // Occasion decks (lib/occasions.ts): a hand-picked list of library questions for a moment
+  // such as a first date, with the copy for its public page. Curated in the admin portal.
+  occasions: defineTable({
+    ...occasionCopyFields,
+    // The deck, in the order the admin added them. The feed shuffles it.
+    questionIds: v.array(v.id("questions")),
+    // The sample cards on the occasion page, in order; each is also in questionIds.
+    sampleQuestionIds: v.array(v.id("questions")),
+    status: occasionStatus,
+    // Position on /occasions, the landing page and the feed's picker, lowest first.
+    order: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_slug", ["slug"])
+    .index("by_order", ["order"])
+    .index("by_status_and_order", ["status", "order"]),
 
   // ---- Zombie slug reports ----
   zombieSlugReports: defineTable({

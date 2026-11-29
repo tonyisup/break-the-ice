@@ -6,7 +6,8 @@ import type { MutationCtx } from "../_generated/server";
  *
  * Rows that only make sense for a live question are removed: its embeddings (vector search
  * keeps returning them), per-user state (seen, liked, hidden, sent), pending pruning reviews
- * and pending duplicate groups (neither can be resolved once a member is gone). History is kept: analytics events, approved or rejected reviews,
+ * and pending duplicate groups (neither can be resolved once a member is gone), and its place in
+ * any occasion deck. History is kept: analytics events, approved or rejected reviews,
  * generation runs and email deliveries.
  */
 
@@ -73,6 +74,15 @@ export async function removeQuestionReferences(
 		.collect();
 	for (const row of [...embeddings, ...userQuestions, ...pendingPruning]) {
 		await ctx.db.delete(row._id);
+	}
+
+	// Occasion decks are few and small, so reading them all is cheap.
+	for (const occasion of await ctx.db.query("occasions").collect()) {
+		if (!occasion.questionIds.includes(questionId)) continue;
+		await ctx.db.patch(occasion._id, {
+			questionIds: occasion.questionIds.filter((id) => id !== questionId),
+			sampleQuestionIds: occasion.sampleQuestionIds.filter((id) => id !== questionId),
+		});
 	}
 
 	const groups =
