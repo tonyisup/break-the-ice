@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { api } from "../convex/_generated/api.js";
 import { renderSitemap } from "./_sitemap.js";
-import { convexClient } from "./_lib/convex.js";
+import { convexClient, withTimeout } from "./_lib/convex.js";
 
 // Served at /sitemap.xml (vercel.json). Occasion pages come from the database, so the
 // sitemap is built per request and cached briefly at the edge.
@@ -10,10 +10,9 @@ export default async function handler(_request: VercelRequest, response: VercelR
   let lookupFailed = false;
   try {
     const convex = convexClient();
-    if (convex) {
-      const occasions = await convex.query(api.core.occasions.listOccasions, {});
-      slugs = occasions.map((occasion) => occasion.slug);
-    }
+    if (!convex) throw new Error("No Convex URL is configured");
+    const occasions = await withTimeout(convex.query(api.core.occasions.listOccasions, {}));
+    slugs = occasions.map((occasion) => occasion.slug);
   } catch (error) {
     // Still serve the fixed pages, but don't let the edge keep the short list.
     console.error("Occasion lookup for the sitemap failed", error);

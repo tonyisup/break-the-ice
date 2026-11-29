@@ -382,3 +382,37 @@ describe("occasion audit gaps", () => {
     expect(order(other)).not.toEqual(order(big));
   });
 });
+
+describe("final review fixes", () => {
+  // Value: protects=an approved question whose wording sits in customText can be picked, added and dealt; fails_when=decks read only text; why_new=every fixture question had text; seam=none; no_claim=how the editor stores wording
+  test("a public question worded only in customText can join a deck and shows its wording", async () => {
+    const s = await setup();
+    const custom = await s.t.run((ctx) =>
+      ctx.db.insert("questions", { ...counters, customText: "Beach or mountains?", status: "public" }),
+    );
+    const picker = await s.admin.query(api.admin.occasions.listPickableQuestions, {});
+    expect(picker.questions).toContainEqual(expect.objectContaining({ _id: custom, text: "Beach or mountains?" }));
+
+    const id = await s.published();
+    expect(await s.admin.mutation(api.admin.occasions.addOccasionQuestions, { id, questionIds: [custom] })).toEqual({ added: 1, skipped: 0 });
+    await s.admin.mutation(api.admin.occasions.setOccasionSample, { id, questionId: custom, isSample: true });
+    const page = await s.t.query(api.core.occasions.getOccasion, { slug: "first-date" });
+    expect(page?.sampleCards.map((card) => card.text)).toContain("Beach or mountains?");
+    const deck = await s.t.query(api.core.occasions.getOccasionDeck, { slug: "first-date", count: 20 });
+    expect(deck?.questions.map((question: { text: string }) => question.text)).toContain("Beach or mountains?");
+  });
+
+  // Value: protects=the occasion page never shows more than six sample cards; fails_when=a sample that becomes public again pushes the list past the cap; why_new=the cap was only enforced when starring; seam=none; no_claim=the admin list's count
+  test("the page shows at most six sample cards even when more are stored", async () => {
+    const s = await setup();
+    const id = await s.published();
+    const extra = await s.t.run(async (ctx) => {
+      const ids = [];
+      for (let i = 0; i < 6; i++) ids.push(await ctx.db.insert("questions", { ...counters, text: `Extra ${i}?`, status: "public" }));
+      return ids;
+    });
+    await s.t.run((ctx) => ctx.db.patch(id, { questionIds: [s.ids.a, s.ids.b, s.ids.c, ...extra], sampleQuestionIds: [s.ids.a, s.ids.b, ...extra] }));
+    const page = await s.t.query(api.core.occasions.getOccasion, { slug: "first-date" });
+    expect(page?.sampleCards).toHaveLength(6);
+  });
+});

@@ -11,7 +11,7 @@ import { OCCASION_SEEDS } from "../../convex/data/occasionSeeds";
 import { occasionCopyErrors, occasionPublishBlockers } from "../../convex/lib/occasions";
 import { renderPageResponse } from "../../api/_pageMetadata";
 import { renderSitemap } from "../../api/_sitemap";
-import { convexClient } from "../../api/_lib/convex";
+import { CONVEX_LOOKUP_TIMEOUT_MS, convexClient } from "../../api/_lib/convex";
 import sitemapHandler from "../../api/sitemap";
 import { ConvexHttpClient } from "convex/browser";
 
@@ -179,6 +179,34 @@ describe("sitemap handler", () => {
     expect(result.statusCode).toBe(200);
     expect(result.body).toContain("<loc>https://breaktheiceberg.com/about</loc>");
     expect(result.body).not.toContain("/occasions/");
+    expect(result.headers["Cache-Control"]).toBe("public, max-age=0, must-revalidate");
+  });
+
+  // Value: protects=a stalled Convex call falls back to the fixed pages instead of hanging the sitemap; fails_when=the lookup has no timeout; why_new=only a rejected lookup was tested; seam=none; no_claim=Vercel's own function time limit
+  it("falls back, uncached, when the occasion lookup stalls", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubEnv("VITE_CONVEX_URL", "https://example-123.convex.cloud");
+      vi.spyOn(ConvexHttpClient.prototype, "query").mockReturnValue(new Promise(() => {}));
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const pending = run();
+      await vi.advanceTimersByTimeAsync(CONVEX_LOOKUP_TIMEOUT_MS);
+      const result = await pending;
+      expect(result.statusCode).toBe(200);
+      expect(result.body).toContain("<loc>https://breaktheiceberg.com/about</loc>");
+      expect(result.headers["Cache-Control"]).toBe("public, max-age=0, must-revalidate");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Value: protects=a deployment missing its Convex URL never edge-caches a sitemap without occasion pages; fails_when=a null client is read as a successful empty lookup; why_new=untested; seam=none; no_claim=logging
+  it("does not edge-cache the sitemap when no Convex URL is set", async () => {
+    vi.stubEnv("VITE_CONVEX_URL", "");
+    vi.stubEnv("CONVEX_URL", "");
+    vi.stubEnv("NEXT_PUBLIC_CONVEX_URL", "");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const result = await run();
     expect(result.headers["Cache-Control"]).toBe("public, max-age=0, must-revalidate");
   });
 });

@@ -5,6 +5,7 @@ import { withoutVerdict } from "../lib/questionAccess";
 import { createLabelResolver, readListableQuestions } from "../lib/occasionQuestions";
 import { isQuestionAllowedByPreferences, resolveQuestionPreferenceFilters } from "../lib/questionPreferences";
 import { shuffleWithSeed } from "../lib/random";
+import { MAX_OCCASION_SAMPLES } from "../lib/occasions";
 
 /*
  * The published occasion decks, as the public pages and the feed read them. Drafts are only
@@ -97,7 +98,8 @@ export const getOccasion = query({
     const occasion = await publishedBySlug(ctx, slug);
     if (!occasion) return null;
     const labelsOf = createLabelResolver(ctx);
-    const samples = await readListableQuestions(ctx, occasion.sampleQuestionIds);
+    // Capped here too: a pruned sample that comes back can push the stored list past the limit.
+    const samples = (await readListableQuestions(ctx, occasion.sampleQuestionIds)).slice(0, MAX_OCCASION_SAMPLES);
     if (samples.length === 0) return null;
     const sampleCards = await Promise.all(
       samples.map(async (question) => ({ _id: question._id, text: question.text, ...(await labelsOf(question)) })),

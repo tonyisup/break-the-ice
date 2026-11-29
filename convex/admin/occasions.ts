@@ -15,7 +15,7 @@ import {
   type OccasionCopy,
   type OccasionDeckCounts,
 } from "../lib/occasions";
-import { createLabelResolver, isListableQuestion, readListableQuestions } from "../lib/occasionQuestions";
+import { createLabelResolver, isListableQuestion, questionWording, readListableQuestions } from "../lib/occasionQuestions";
 
 /*
  * Curating occasion decks: their page copy, which library questions each holds, which of
@@ -173,7 +173,7 @@ export const listPickableQuestions = query({
     const questions = await Promise.all(
       listed.map(async (question) => ({
         _id: question._id,
-        text: question.text,
+        text: questionWording(question),
         totalLikes: question.totalLikes,
         totalShows: question.totalShows,
         ...(await labelsOf(question)),

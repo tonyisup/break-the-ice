@@ -50,16 +50,24 @@ export function createLabelResolver(ctx: QueryCtx) {
   };
 }
 
-/** A question anyone may see listed: public, not retired, with reviewed text. */
-export function isListableQuestion(question: Doc<"questions"> | null): question is Doc<"questions"> & { text: string } {
-  return question !== null && Boolean(question.text) && isQuestionPublic(question) && question.status !== "pruned";
+/**
+ * A question's wording as the library shows it. Approving a question in the admin editor can
+ * leave its wording in `customText`, so the rest of the app reads `text ?? customText` too.
+ */
+export function questionWording(question: Doc<"questions">): string {
+  return question.text || question.customText || "";
 }
 
-/** Reads the questions in order, keeping only the ones anyone may see listed. */
+/** A question anyone may see listed: public, not retired, with wording to show. */
+export function isListableQuestion(question: Doc<"questions"> | null): question is Doc<"questions"> {
+  return question !== null && Boolean(questionWording(question)) && isQuestionPublic(question) && question.status !== "pruned";
+}
+
+/** Reads the questions in order, keeping only the ones anyone may see listed, with `text` set to their wording. */
 export async function readListableQuestions(
   ctx: QueryCtx,
   ids: Id<"questions">[],
 ): Promise<(Doc<"questions"> & { text: string })[]> {
   const rows = await Promise.all(ids.map((id) => ctx.db.get(id)));
-  return rows.filter(isListableQuestion);
+  return rows.filter(isListableQuestion).map((question) => ({ ...question, text: questionWording(question) }));
 }

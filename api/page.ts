@@ -4,7 +4,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { api } from "../convex/_generated/api.js";
 import { occasionSlugFromPath } from "../src/config/routeMetadata.js";
 import { normalizePagePath, renderPageResponse, type OccasionLookup } from "./_pageMetadata.js";
-import { convexClient } from "./_lib/convex.js";
+import { convexClient, withTimeout } from "./_lib/convex.js";
 
 let cachedIndexHtml: string | null = null;
 
@@ -21,7 +21,7 @@ const lookUpOccasion = async (slug: string): Promise<OccasionLookup> => {
   const convex = convexClient();
   if (!convex) return undefined;
   try {
-    const occasion = await convex.query(api.core.occasions.getOccasion, { slug });
+    const occasion = await withTimeout(convex.query(api.core.occasions.getOccasion, { slug }));
     return occasion ? { title: occasion.seoTitle, description: occasion.seoDescription } : null;
   } catch (error) {
     console.error("Occasion lookup failed", error);
