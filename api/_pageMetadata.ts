@@ -3,6 +3,9 @@ import {
   getRouteMetadata,
   isKnownRoutePath,
   normalizeRoutePath,
+  notFoundMetadata,
+  occasionSlugFromPath,
+  type PageMetadata,
 } from "../src/config/routeMetadata.js";
 import { absoluteSiteUrl, siteConfig } from "../src/config/site.js";
 
@@ -26,8 +29,25 @@ const appendMeta = (
   document.head.appendChild(element);
 };
 
-export const renderPageResponse = (indexHtml: string, pathname: string) => {
-  const metadata = getRouteMetadata(pathname);
+/**
+ * An occasion page's metadata as the database has it: the page's own, null when there is no
+ * such published occasion, or undefined when the lookup failed (the page then gets generic
+ * metadata and a 200, so a passing outage never tells search engines it is gone).
+ */
+export type OccasionLookup = PageMetadata | null | undefined;
+
+export const renderPageResponse = (
+  indexHtml: string,
+  pathname: string,
+  occasion?: OccasionLookup,
+) => {
+  const isOccasionPage = occasionSlugFromPath(pathname) !== null;
+  const metadata = isOccasionPage
+    ? occasion === null
+      ? notFoundMetadata
+      : occasion ?? getRouteMetadata(pathname)
+    : getRouteMetadata(pathname);
+  const found = isOccasionPage ? occasion !== null : isKnownRoutePath(pathname);
   const canonicalUrl = absoluteSiteUrl(pathname);
   const ogImageUrl = absoluteSiteUrl(siteConfig.ogImagePath);
   const dom = new JSDOM(indexHtml);
@@ -65,7 +85,7 @@ export const renderPageResponse = (indexHtml: string, pathname: string) => {
   appendMeta(document, { name: "twitter:image", content: ogImageUrl });
 
   return {
-    statusCode: isKnownRoutePath(pathname) ? 200 : 404,
+    statusCode: found ? 200 : 404,
     html: dom.serialize(),
   };
 };

@@ -4,10 +4,12 @@
 
 Break the Ice is an icebreaker app: conversation starters for friends, dates, families and
 parties. Browse a scrolling feed, filter by style, tone, or topic, and save questions to use
-again. Occasion decks (first date, dinner party, road trip, date night, family dinner, game
-night, group chat and meeting new people) are listed at `/occasions`, each with its own page
-at `/occasions/<slug>`; opening one sets the feed's filters through `/app?occasion=<slug>`.
-The occasions are defined in [`src/config/occasions.ts`](./src/config/occasions.ts).
+again. Occasion decks (first date, dinner party, road trip and so on) are hand-picked sets of
+library questions, listed at `/occasions`, each with its own page at `/occasions/<slug>`;
+`/app?occasion=<slug>` shows just that deck, shuffled. Admins curate them at
+`/admin/occasions` (page copy, questions, sample cards, order, publishing); they live in the
+`occasions` table ([`convex/admin/occasions.ts`](./convex/admin/occasions.ts)), and
+`internal/occasions:seedOccasions` copies in the eight decks the app first shipped with.
 
 The admin tools support question editing, generation, pruning review, and duplicate review.
 AI generation is implemented in the [generation runner](./convex/lib/generationRunner.ts).
@@ -217,6 +219,14 @@ are still run by hand after the deploy that brings them.
 The daily newsletter only sends where `NEWSLETTER_SENDING_ENABLED=true`, so set it on production
 before the first deploy that includes this check, or production stops sending:
 `npx convex env set NEWSLETTER_SENDING_ENABLED true --prod`.
+
+Occasion decks moved into the database in v0.13.0.0. Deploy Convex to production and run the
+one-time seed there before that frontend goes live:
+`npx convex run --prod internal/occasions:seedOccasions '{"dryRun": true}'`, then
+`npx convex run --prod internal/occasions:seedOccasions '{"dryRun": false}'`. It skips
+occasions that already exist, so running it again is safe. Until the new Convex functions
+exist, the home page, the feed and the occasion pages show an error screen; until the seed
+runs, the occasion pages return 404.
 
 ## Stack
 

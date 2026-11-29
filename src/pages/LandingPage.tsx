@@ -5,10 +5,12 @@ import { ArrowRight, RefreshCw, Sparkles, Compass, Sun, Flame } from "lucide-rea
 import { Button } from "@/components/ui/button";
 import { PublicFooter, PublicHeader } from "@/components/PublicChrome";
 import { OccasionIcon } from "@/components/OccasionIcon";
-import { OCCASIONS } from "@/config/occasions";
+import { useQuery } from "convex/react";
+import { api } from "../../convex/_generated/api";
+import { getOccasionPageUrl } from "@/config/occasions";
 import { useTheme } from "@/hooks/useTheme";
 
-const featuredOccasions = OCCASIONS.slice(0, 6);
+const FEATURED_OCCASION_COUNT = 6;
 
 const sampleCards = [
   {
@@ -55,6 +57,7 @@ const LandingPage = () => {
   const reduceMotion = useReducedMotion();
   const [sampleIndex, setSampleIndex] = useState(0);
   const sample = sampleCards[sampleIndex];
+  const featuredOccasions = useQuery(api.core.occasions.listOccasions, {})?.slice(0, FEATURED_OCCASION_COUNT);
 
   return (
     <div className="landing-page deck-canvas relative isolate min-h-[100dvh] text-foreground">
@@ -204,7 +207,8 @@ const LandingPage = () => {
           </div>
         </RevealSection>
 
-        {/* Occasions grid */}
+        {/* Occasions grid, shown once published occasions have loaded */}
+        {!!featuredOccasions?.length && (
         <section className="border-y border-border/70 bg-card/40">
           <div className="mx-auto w-full max-w-6xl px-5 py-20 md:px-10 md:py-28">
             <RevealSection className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -228,7 +232,7 @@ const LandingPage = () => {
             </RevealSection>
 
             <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {featuredOccasions.map((occasion, index) => (
+              {featuredOccasions?.map((occasion, index) => (
                 <motion.div
                   key={occasion.slug}
                   initial={reduceMotion ? false : "hidden"}
@@ -238,7 +242,7 @@ const LandingPage = () => {
                   transition={{ duration: 0.5, delay: reduceMotion ? 0 : index * 0.05 }}
                 >
                   <Link
-                    to={`/occasions/${occasion.slug}`}
+                    to={getOccasionPageUrl(occasion)}
                     className="deck-card group flex h-full min-h-48 flex-col justify-between p-6 transition-transform duration-200 hover:-translate-y-0.5 md:min-h-52 md:p-7"
                   >
                     <div className="flex items-center justify-between">
@@ -271,6 +275,7 @@ const LandingPage = () => {
             </div>
           </div>
         </section>
+        )}
 
         {/* Final CTA */}
         <RevealSection className="mx-auto w-full max-w-6xl px-5 py-20 md:px-10 md:py-28">

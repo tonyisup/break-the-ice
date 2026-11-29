@@ -1,14 +1,17 @@
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
+import { useQuery } from "convex/react";
+import { api } from "../../../convex/_generated/api";
 import { ArrowRight, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PublicFooter, PublicHeader } from "@/components/PublicChrome";
 import { OccasionIcon } from "@/components/OccasionIcon";
-import { OCCASIONS, getOccasionAppUrl } from "@/config/occasions";
+import { getOccasionAppUrl, getOccasionPageUrl } from "@/config/occasions";
 import { useTheme } from "@/hooks/useTheme";
 
 export default function OccasionsPage() {
   useTheme();
+  const occasions = useQuery(api.core.occasions.listOccasions, {});
 
   // Links to this page sit mid-page and in the footer; open it at the top.
   useEffect(() => {
@@ -30,13 +33,27 @@ export default function OccasionsPage() {
               Pick the occasion. Skip the small talk.
             </h1>
             <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-foreground md:text-lg">
-              Choose a curated deck matched to who you’re with—preview sample cards or jump straight into the infinite feed.
+              Choose a curated deck matched to who you’re with—preview sample cards or jump straight into its hand-picked deck.
             </p>
           </div>
 
-          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {OCCASIONS.map((occasion) => {
-              const preview = occasion.sampleCards[0];
+          {occasions?.length === 0 && (
+            <p className="mt-12 text-base text-muted-foreground">
+              New decks are on their way.{" "}
+              <Link to="/app" className="font-semibold text-foreground underline underline-offset-4">
+                Browse every question
+              </Link>{" "}
+              in the meantime.
+            </p>
+          )}
+
+          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3" aria-busy={occasions === undefined}>
+            {occasions === undefined &&
+              Array.from({ length: 6 }, (_, index) => (
+                <div key={index} aria-hidden="true" className="deck-card h-64 animate-pulse bg-card/60" />
+              ))}
+            {occasions?.map((occasion) => {
+              const preview = occasion.preview;
               return (
                 <article
                   key={occasion.slug}
@@ -62,7 +79,7 @@ export default function OccasionsPage() {
                         </span>
                         <h2 className="text-xl font-bold tracking-[-0.02em] text-card-foreground">
                           <Link
-                            to={`/occasions/${occasion.slug}`}
+                            to={getOccasionPageUrl(occasion)}
                             className="hover:underline underline-offset-4"
                           >
                             {occasion.name}
@@ -76,7 +93,7 @@ export default function OccasionsPage() {
 
                       {preview && (
                         <blockquote className="mt-4 rounded-2xl border border-border/70 bg-secondary/40 px-4 py-3 text-sm font-medium leading-snug text-card-foreground">
-                          “{preview.text}”
+                          “{preview}”
                         </blockquote>
                       )}
                     </div>
@@ -93,7 +110,7 @@ export default function OccasionsPage() {
                         variant="ghost"
                         className="rounded-full px-3 font-semibold text-muted-foreground hover:text-foreground"
                       >
-                        <Link to={`/occasions/${occasion.slug}`}>Sample cards</Link>
+                        <Link to={getOccasionPageUrl(occasion)}>Sample cards</Link>
                       </Button>
                     </div>
                   </div>

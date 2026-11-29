@@ -89,6 +89,7 @@ vi.mock('../../convex/_generated/api', () => ({
       generationProgress: { getGenerationProgress: 'getGenerationProgress' },
       users: { getCurrentUser: 'getCurrentUser' },
       topics: { getTopics: 'getTopics', getActiveTakeoverTopics: 'getActiveTakeoverTopics' },
+      occasions: { listOccasions: 'listOccasions', getOccasionDeck: 'getOccasionDeck' },
     }
   },
 }));
@@ -1234,34 +1235,41 @@ describe('InfiniteScrollPage', () => {
       }
     });
   });
-  describe('occasion presets', () => {
-    // first-date filters by the Playful tone; road-trip by the Travel topic.
+  describe('occasion decks', () => {
     const occasionStyles = [
       { _id: 'style-open', id: 'open-ended', slug: 'open-ended', color: '#111111', name: 'Open-ended' },
-      { _id: 'style-wyr', id: 'would-you-rather', slug: 'would-you-rather', color: '#222222', name: 'Would you rather' },
     ];
     const occasionTones = [
       { _id: 'tone-playful', id: 'playful', slug: 'playful', color: '#AAAAAA', name: 'Playful' },
-      { _id: 'tone-cozy', id: 'cozy', slug: 'cozy', color: '#BBBBBB', name: 'Cozy' },
     ];
     const occasionTopics = [
-      { _id: 'topic-travel', id: 'travel', slug: 'travel', color: '#CCCCCC', name: 'Travel' },
       { _id: 'topic-food', id: 'food', slug: 'food', color: '#DDDDDD', name: 'Food' },
+    ];
+    const publishedOccasions = [
+      { slug: 'first-date', name: 'First Date', shortName: 'First date', tagline: '', accentColor: '#E11D48', icon: 'sparkles', preview: null },
+      { slug: 'road-trip', name: 'Road Trip', shortName: 'Road trip', tagline: '', accentColor: '#0E7490', icon: 'car', preview: null },
     ];
     const item = (type: 'Style' | 'Tone' | 'Topic', id: string, slug: string) => ({
       id, slug, name: slug, type, description: '', icon: 'book', color: '#111111',
     });
-    const mockTaxonomy = (tones = occasionTones) => {
+    let occasions: typeof publishedOccasions | undefined;
+    let deckQuery: ReturnType<typeof vi.fn>;
+    let action: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+      occasions = publishedOccasions;
       (useQuery as any).mockImplementation((queryFn: any) => {
         if (queryFn === 'getStyles') return occasionStyles;
-        if (queryFn === 'getTones') return tones;
+        if (queryFn === 'getTones') return occasionTones;
         if (queryFn === 'getTopics') return occasionTopics;
+        if (queryFn === 'listOccasions') return occasions;
         if (queryFn === 'getCurrentUser') return { _id: 'u1', email: 'test@example.com', newsletterSubscriptionStatus: null };
         return undefined;
       });
-    };
-
-    beforeEach(() => mockTaxonomy());
+      deckQuery = vi.fn().mockResolvedValue({ questions: mockQuestions.slice(0, 3), remaining: 0 });
+      action = vi.fn().mockResolvedValue({ questions: mockQuestions, anchoredMatchCount: 0, targetAnchoredCount: 0 });
+      (useConvex as any).mockReturnValue({ query: deckQuery, action });
+    });
 
     const latestCardProps = async () => {
       await waitFor(() => expect(ModernQuestionCard).toHaveBeenCalled());
@@ -1279,27 +1287,52 @@ describe('InfiniteScrollPage', () => {
       return mockSetSearchParams.mock.calls.find((call) => call[1]?.replace === true)![0] as URLSearchParams;
     };
 
-    it("filters the feed by the occasion's tone", async () => {
+    it("shows the occasion's hand-picked deck, with no AI top-ups, and says when it ends", async () => {
       mockSearchParams = new URLSearchParams('occasion=first-date');
       render(<InfiniteScrollPage />);
-      const props = await latestCardProps();
-      expect(props.anchoredToneId).toBe('tone-playful');
-      expect(props.anchoredStyleId).toBeNull();
+
+      expect(await screen.findAllByTestId('modern-question-card')).toHaveLength(3);
+      expect(deckQuery).toHaveBeenCalledWith('getOccasionDeck', expect.objectContaining({ slug: 'first-date', count: 10, seen: [] }));
+      expect(action).not.toHaveBeenCalled();
+      expect(await screen.findByText("That's the whole First Date deck")).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /load more/i })).toBeNull();
     });
 
-    it('removing the filter the occasion set clears the deck', async () => {
+    it('shuffles the deck again from the end panel', async () => {
+      mockSearchParams = new URLSearchParams('occasion=first-date');
+      window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
+      render(<InfiniteScrollPage />);
+
+      fireEvent.click(await screen.findByRole('button', { name: /shuffle again/i }));
+
+      await waitFor(() => expect(deckQuery).toHaveBeenCalledTimes(2));
+      expect(deckQuery.mock.calls[1][1].seen).toEqual([]);
+    });
+
+    it('asks for the rest of the deck while some is left', async () => {
+      deckQuery.mockResolvedValueOnce({ questions: mockQuestions.slice(0, 2), remaining: 3 });
       mockSearchParams = new URLSearchParams('occasion=first-date');
       render(<InfiniteScrollPage />);
-      const props = await latestCardProps();
 
-      props.onAnchorItem(item('Tone', 'tone-playful', 'playful'));
+      expect(await screen.findAllByTestId('modern-question-card')).toHaveLength(2);
+      expect(screen.queryByText("That's the whole First Date deck")).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: /load more/i }));
 
-      const params = lastWrittenParams();
-      expect(params.get('tone')).toBeNull();
-      expect(params.get('occasion')).toBeNull();
+      await waitFor(() => expect(deckQuery).toHaveBeenCalledTimes(2));
+      expect(deckQuery.mock.calls[1][1].seen).toEqual(['q1', 'q2']);
     });
 
-    it("anchoring a topic from a card keeps the occasion's filter", async () => {
+    it('waits for the occasions before loading anything', async () => {
+      occasions = undefined;
+      mockSearchParams = new URLSearchParams('occasion=first-date');
+      render(<InfiniteScrollPage />);
+
+      await act(async () => { await Promise.resolve(); });
+      expect(deckQuery).not.toHaveBeenCalled();
+      expect(action).not.toHaveBeenCalled();
+    });
+
+    it('anchoring a style, tone or topic from a card leaves the deck', async () => {
       mockSearchParams = new URLSearchParams('occasion=first-date');
       render(<InfiniteScrollPage />);
       const props = await latestCardProps();
@@ -1307,59 +1340,31 @@ describe('InfiniteScrollPage', () => {
       props.onAnchorItem(item('Topic', 'topic-food', 'food'));
 
       const params = lastWrittenParams();
-      expect(params.get('tone')).toBe('playful');
       expect(params.get('topic')).toBe('food');
       expect(params.get('occasion')).toBeNull();
     });
 
-    it('turns an occasion overridden by an explicit filter into plain filters', async () => {
-      mockSearchParams = new URLSearchParams('occasion=first-date&style=would-you-rather');
+    it('drops an occasion that an explicit filter overrides, and filters by it alone', async () => {
+      mockSearchParams = new URLSearchParams('occasion=first-date&tone=playful');
       render(<InfiniteScrollPage />);
 
       const normalized = await normalizedParams();
-      expect(normalized.get('style')).toBe('would-you-rather');
+      expect(normalized.get('occasion')).toBeNull();
       expect(normalized.get('tone')).toBe('playful');
-      expect(normalized.get('occasion')).toBeNull();
+      await waitFor(() => expect(action).toHaveBeenCalledWith('getNextRandomQuestions', expect.objectContaining({ anchoredToneId: 'tone-playful' })));
+      expect(deckQuery).not.toHaveBeenCalledWith('getOccasionDeck', expect.anything());
     });
 
-    it("keeps the occasion's filter when the URL has an empty one", async () => {
-      mockSearchParams = new URLSearchParams('occasion=first-date&tone=');
-      render(<InfiniteScrollPage />);
-      const props = await latestCardProps();
-      expect(props.anchoredToneId).toBe('tone-playful');
-    });
+    it.each(['not-published', 'constructor', 'toString'])(
+      'drops ?occasion=%s when no published occasion has that name',
+      async (slug) => {
+        mockSearchParams = new URLSearchParams(`occasion=${slug}`);
+        render(<InfiniteScrollPage />);
 
-    it("uses the occasion's filter, not an unknown one from the URL, from the first load", async () => {
-      mockSearchParams = new URLSearchParams('occasion=first-date&tone=not-a-tone');
-      const actionMock = vi.fn().mockResolvedValue({ questions: [], anchoredMatchCount: 0, targetAnchoredCount: 6 });
-      (useConvex as any).mockReturnValue({ query: vi.fn().mockResolvedValue([]), action: actionMock });
-      render(<InfiniteScrollPage />);
-
-      await waitFor(() => expect(actionMock).toHaveBeenCalledWith('getNextRandomQuestions', expect.anything()));
-      const firstLoad = actionMock.mock.calls.find((call) => call[0] === 'getNextRandomQuestions')![1];
-      expect(firstLoad.anchoredToneId).toBe('tone-playful');
-    });
-
-    it('drops an occasion whose filter no longer exists instead of showing it as selected', async () => {
-      mockTaxonomy([occasionTones[1]]);
-      mockSearchParams = new URLSearchParams('occasion=first-date');
-      render(<InfiniteScrollPage />);
-
-      const normalized = await normalizedParams();
-      expect(normalized.get('occasion')).toBeNull();
-      expect(normalized.get('tone')).toBeNull();
-    });
-
-    it('keeps the explicit filters when the occasion it overrides names a retired one', async () => {
-      mockTaxonomy([occasionTones[1]]);
-      mockSearchParams = new URLSearchParams('occasion=first-date&topic=food');
-      render(<InfiniteScrollPage />);
-
-      const normalized = await normalizedParams();
-      expect(normalized.get('occasion')).toBeNull();
-      expect(normalized.get('tone')).toBeNull();
-      expect(normalized.get('topic')).toBe('food');
-    });
+        const normalized = await normalizedParams();
+        expect(normalized.get('occasion')).toBeNull();
+      },
+    );
 
     it('picking an occasion replaces the current filters and reports it', async () => {
       mockSearchParams = new URLSearchParams('style=open-ended');
@@ -1381,9 +1386,30 @@ describe('InfiniteScrollPage', () => {
 
       fireEvent.click(within(group).getByRole('button', { pressed: true }));
 
-      const params = lastWrittenParams();
-      expect(params.get('occasion')).toBeNull();
-      expect(params.get('tone')).toBeNull();
+      expect(lastWrittenParams().get('occasion')).toBeNull();
+    });
+
+    // Generated by /ship test coverage audit.
+    // Value: protects=an occasion deck with nothing left says so, offers no reshuffle and lets the reader leave it; fails_when=the empty deck shows the generic panel, Shuffle again, or Browse keeps ?occasion; why_new=deck tests always return cards; seam=none; no_claim=server-side seen filtering
+    it('says when nothing is left in the deck and leaves it for every question', async () => {
+      deckQuery.mockResolvedValue({ questions: [], remaining: 0 });
+      mockSearchParams = new URLSearchParams('occasion=first-date');
+      render(<InfiniteScrollPage />);
+
+      expect(await screen.findByText('Nothing left in the First Date deck')).toBeInTheDocument();
+      expect(screen.queryByText('No matching questions')).toBeNull();
+      expect(screen.queryByRole('button', { name: /shuffle again/i })).toBeNull();
+      expect(action).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('button', { name: /browse every question/i }));
+      expect(lastWrittenParams().get('occasion')).toBeNull();
+    });
+
+    it('leaves the picker out when no occasion is published', async () => {
+      occasions = [];
+      render(<InfiniteScrollPage />);
+      await latestCardProps();
+      expect(screen.queryByRole('group', { name: /filter by occasion/i })).toBeNull();
     });
 
     it('says which occasion a feed load was for', async () => {
@@ -1392,19 +1418,8 @@ describe('InfiniteScrollPage', () => {
 
       await waitFor(() => expect(mockCaptureAnalytics).toHaveBeenCalledWith(
         'feed_load',
-        expect.objectContaining({ occasion: 'first-date' }),
+        expect.objectContaining({ occasion: 'first-date', library_count: 3, generation_requested: 0 }),
       ));
     });
-
-    it.each(['constructor', 'toString', 'hasOwnProperty'])(
-      'treats ?occasion=%s as unknown instead of crashing',
-      async (slug) => {
-        mockSearchParams = new URLSearchParams(`occasion=${slug}`);
-        render(<InfiniteScrollPage />);
-
-        const normalized = await normalizedParams();
-        expect(normalized.get('occasion')).toBeNull();
-      },
-    );
   });
 });

@@ -16,7 +16,8 @@ import { collapseFeedCard } from "@/components/hidden-card-notice/collapseFeedCa
 import { ctaHolderId, keepCtasInPlace, type CtaAnchors } from "./feedCtaAnchors";
 import { ActiveFilterChips, FeedFilterBar, type FeedFilterKey, type FeedFilterOption } from "@/components/filter-controls/FeedFilterBar";
 import { OccasionPickerBar } from "@/components/filter-controls/OccasionPickerBar";
-import { applyOccasionFilters, getOccasionBySlug, type OccasionConfig } from "@/config/occasions";
+import { OccasionIcon } from "@/components/OccasionIcon";
+import type { OccasionSummary } from "@/config/occasions";
 import type { ItemDetails } from "@/components/item-detail-drawer/item-detail-drawer";
 import { Icon, IconComponent } from "@/components/ui/icons/icon";
 import { useAuth } from "@clerk/clerk-react";
@@ -88,14 +89,17 @@ export default function InfiniteScrollPage() {
   const anchoredToneParam = searchParams.get("tone");
   const anchoredTopicParam = searchParams.get("topic");
   const occasionParam = searchParams.get("occasion");
-  const activeOccasion = getOccasionBySlug(occasionParam);
-  // Read by feed_load; a ref so the load callback isn't rebuilt when the URL is tidied.
-  const occasionSlugRef = useRef<string | null>(null);
-  occasionSlugRef.current = activeOccasion?.slug ?? null;
-  // `||`, not `??`: an empty ?style= is no filter, so the occasion's own one still applies.
-  const effectiveStyleParam = anchoredStyleParam || activeOccasion?.filters.style || null;
-  const effectiveToneParam = anchoredToneParam || activeOccasion?.filters.tone || null;
-  const effectiveTopicParam = anchoredTopicParam || activeOccasion?.filters.topic || null;
+  // Occasion decks are hand-picked lists of questions, curated in the admin portal.
+  const publishedOccasions = useQuery(api.core.occasions.listOccasions, {});
+  const occasionReady = !occasionParam || publishedOccasions !== undefined;
+  const hasExplicitFilter = !!(anchoredStyleParam || anchoredToneParam || anchoredTopicParam);
+  const matchedOccasion = occasionParam ? publishedOccasions?.find((occasion) => occasion.slug === occasionParam) : undefined;
+  // A style, tone or topic filter is a different feed: the URL clean-up below drops the occasion.
+  const activeOccasion = hasExplicitFilter ? undefined : matchedOccasion;
+  const activeOccasionSlug = activeOccasion?.slug ?? null;
+  const effectiveStyleParam = anchoredStyleParam || null;
+  const effectiveToneParam = anchoredToneParam || null;
+  const effectiveTopicParam = anchoredTopicParam || null;
 
 
   const {
@@ -182,13 +186,9 @@ export default function InfiniteScrollPage() {
     return map;
   }, [allTopics]);
 
-  // An explicit filter wins; one that doesn't resolve falls back to the occasion's, so the
-  // first load already uses the filter the URL clean-up below will settle on.
-  const resolveAnchor = <T,>(map: Map<string, T>, explicit: string | null, fromOccasion: string | undefined) =>
-    (explicit ? map.get(explicit) : undefined) ?? (fromOccasion ? map.get(fromOccasion) : undefined);
-  const anchoredStyle = resolveAnchor(stylesMap, anchoredStyleParam, activeOccasion?.filters.style);
-  const anchoredTone = resolveAnchor(tonesMap, anchoredToneParam, activeOccasion?.filters.tone);
-  const anchoredTopic = resolveAnchor(topicsMap, anchoredTopicParam, activeOccasion?.filters.topic);
+  const anchoredStyle = anchoredStyleParam ? stylesMap.get(anchoredStyleParam) : undefined;
+  const anchoredTone = anchoredToneParam ? tonesMap.get(anchoredToneParam) : undefined;
+  const anchoredTopic = anchoredTopicParam ? topicsMap.get(anchoredTopicParam) : undefined;
   const anchoredStyleId = anchoredStyle?._id ?? null;
   const anchoredToneId = anchoredTone?._id ?? null;
   const anchoredTopicId = anchoredTopic?._id ?? null;
@@ -218,28 +218,13 @@ export default function InfiniteScrollPage() {
     normalizeParam("style", anchoredStyleParam, anchoredStyleParam ? stylesMap.get(anchoredStyleParam) : undefined);
     normalizeParam("tone", anchoredToneParam, anchoredToneParam ? tonesMap.get(anchoredToneParam) : undefined);
     normalizeParam("topic", anchoredTopicParam, anchoredTopicParam ? topicsMap.get(anchoredTopicParam) : undefined);
-    if (occasionParam && !activeOccasion) {
+    // An occasion that isn't published (any more), or one a filter overrides, is dropped.
+    if (occasionParam && occasionReady && !activeOccasion) {
       newParams.delete("occasion");
       changed = true;
-    } else if (activeOccasion) {
-      const maps = { style: stylesMap, tone: tonesMap, topic: topicsMap };
-      // A style, tone or topic the occasion names may since have been retired.
-      const retired = (["style", "tone", "topic"] as const).filter((key) => {
-        const slug = activeOccasion.filters[key];
-        return slug && !maps[key].has(slug);
-      });
-      // When an explicit filter overrides the occasion, or part of it no longer exists, the
-      // deck is not that occasion: keep the filters that apply as plain params, drop it.
-      if (anchoredStyleParam || anchoredToneParam || anchoredTopicParam || retired.length) {
-        applyOccasionFilters(newParams, activeOccasion);
-        for (const key of retired) {
-          if (newParams.get(key) === activeOccasion.filters[key]) newParams.delete(key);
-        }
-        changed = true;
-      }
     }
     if (changed) setSearchParams(newParams, { replace: true });
-  }, [anchorParamsReady, anchoredStyleParam, anchoredToneParam, anchoredTopicParam, occasionParam, activeOccasion, stylesMap, tonesMap, topicsMap, searchParams, setSearchParams]);
+  }, [anchorParamsReady, anchoredStyleParam, anchoredToneParam, anchoredTopicParam, occasionParam, occasionReady, activeOccasion, stylesMap, tonesMap, topicsMap, searchParams, setSearchParams]);
 
   // Request ID to handle race conditions
   const requestIdRef = useRef(0);
@@ -383,7 +368,7 @@ export default function InfiniteScrollPage() {
     const isStorageLoaded = hiddenStyles !== undefined && hiddenTones !== undefined &&
       (!user.isSignedIn || (hiddenStyles !== null && hiddenTones !== null));
 
-    if (!user.isLoaded || !anchorParamsReady || isLoadingRef.current || !hasMore || allStylesBlocked || allTonesBlocked || !isStorageLoaded) return;
+    if (!user.isLoaded || !anchorParamsReady || !occasionReady || isLoadingRef.current || !hasMore || allStylesBlocked || allTonesBlocked || !isStorageLoaded) return;
 
     // A load asked ahead of the reader (a prefetch, or the scroll handler firing before the
     // end of the feed) never spends a person's last AI request: that one waits until they
@@ -402,7 +387,7 @@ export default function InfiniteScrollPage() {
     const isFirstPull = questionsRef.current.length === 0;
     const hasAnchors = !!(anchoredStyleId || anchoredToneId || anchoredTopicId);
     // The occasion this load was started for; the URL may change before it finishes.
-    const loadOccasion = occasionSlugRef.current;
+    const loadOccasion = activeOccasionSlug;
     const loadStartedAt = performance.now();
     atFeedEndSinceRef.current = isAtFeedEnd() ? loadStartedAt : null;
     // Time the reader spent at the end of the feed with nothing new to read. A stretch ends
@@ -457,6 +442,26 @@ export default function InfiniteScrollPage() {
 
     try {
       const BATCH_SIZE = isFirstPull ? 10 : 5;
+
+      // An occasion deck is only its hand-picked questions: no AI top-ups, and it ends.
+      if (loadOccasion) {
+        const deck = await convex.query(api.core.occasions.getOccasionDeck, {
+          slug: loadOccasion,
+          count: BATCH_SIZE,
+          seen: Array.from(seenIds),
+          hidden: hiddenQuestions,
+          hiddenStyles: hiddenStyles ?? [],
+          hiddenTones: hiddenTones ?? [],
+          randomSeed: Math.random(),
+        });
+        if (currentRequestId !== requestIdRef.current) return;
+        const batch = (deck?.questions ?? []) as Doc<"questions">[];
+        timing.libraryMs = performance.now() - loadStartedAt;
+        timing.libraryCount = batch.length;
+        appendQuestions(isFirstPull ? [...batch].sort(compareByTextLength) : batch);
+        if (!deck || deck.remaining === 0) setHasMore(false);
+        return;
+      }
 
       if (hasAnchors) {
         const feedBatch = await convex.action(api.core.questions.getNextRandomQuestions, {
@@ -805,7 +810,7 @@ export default function InfiniteScrollPage() {
         if (import.meta.env.DEV) console.debug("feed_load", properties);
       }
     }
-  }, [convex, seenIds, hiddenQuestions, hiddenStyles, hiddenTones, generateAIQuestions, user.isSignedIn, allStylesBlocked, allTonesBlocked, currentUser, hasMore, user.isLoaded, anchoredStyleId, anchoredToneId, anchoredTopicId, anchorParamsReady]);
+  }, [convex, seenIds, hiddenQuestions, hiddenStyles, hiddenTones, generateAIQuestions, user.isSignedIn, allStylesBlocked, allTonesBlocked, currentUser, hasMore, user.isLoaded, anchoredStyleId, anchoredToneId, anchoredTopicId, anchorParamsReady, occasionReady, activeOccasionSlug]);
 
   // Reset the request and its loading state together when the feed changes.
   useEffect(() => {
@@ -824,7 +829,7 @@ export default function InfiniteScrollPage() {
     setHasMore(true);
     setShowAuthCTA(false);
     setShowAiLimitNotice(false);
-  }, [anchoredStyleId, anchoredToneId, anchoredTopicId]);
+  }, [anchoredStyleId, anchoredToneId, anchoredTopicId, activeOccasionSlug]);
 
   // Initial load
   useEffect(() => {
@@ -1012,7 +1017,7 @@ export default function InfiniteScrollPage() {
     });
   };
 
-  const handleSelectOccasion = (occasion: OccasionConfig | null) => {
+  const handleSelectOccasion = (occasion: OccasionSummary | null) => {
     const newParams = new URLSearchParams(searchParams);
     ["style", "tone", "topic", "occasion"].forEach((key) => newParams.delete(key));
     if (occasion) {
@@ -1024,8 +1029,6 @@ export default function InfiniteScrollPage() {
 
   const handleAnchorItem = (item: ItemDetails) => {
     const key = item.type.toLowerCase() as FeedFilterKey;
-    // Compare against what the feed is filtered by, which may come from an occasion
-    // rather than the URL's own style/tone/topic.
     const anchoredId = key === "style" ? anchoredStyleId : key === "tone" ? anchoredToneId : anchoredTopicId;
     const currentVal = searchParams.get(key);
     const isAnchored = anchoredId === item.id || currentVal === item.slug || currentVal === item.id;
@@ -1034,8 +1037,8 @@ export default function InfiniteScrollPage() {
 
   const setFilter = (key: FeedFilterKey, slug: string | null) => {
     const newParams = new URLSearchParams(searchParams);
-    // Customizing one filter keeps the occasion's other filters as plain ones.
-    if (activeOccasion) applyOccasionFilters(newParams, activeOccasion);
+    // A filter leaves the occasion's hand-picked deck for the whole library.
+    newParams.delete("occasion");
     if (slug) newParams.set(key, slug);
     else newParams.delete(key);
     setSearchParams(newParams);
@@ -1248,7 +1251,8 @@ export default function InfiniteScrollPage() {
         >
           {/* Quick-pick occasion presets */}
           <OccasionPickerBar
-            activeSlug={activeOccasion?.slug ?? null}
+            occasions={publishedOccasions ?? []}
+            activeSlug={activeOccasionSlug}
             onSelect={handleSelectOccasion}
           />
 
@@ -1297,7 +1301,7 @@ export default function InfiniteScrollPage() {
 
           {/* A sign-in prompt or limit notice explains an empty feed on its own; this panel
               would only contradict it. */}
-          {!allStylesBlocked && !allTonesBlocked && questions.length === 0 && !hasMore && !isLoading && (loadError || (!showAuthCTA && !showAiLimitNotice && !pausedNotice)) && (
+          {!allStylesBlocked && !allTonesBlocked && questions.length === 0 && !hasMore && !isLoading && (loadError || (!activeOccasion && !showAuthCTA && !showAiLimitNotice && !pausedNotice)) && (
             <div className="deck-card mx-auto flex w-full max-w-md flex-col items-center justify-center space-y-5 px-6 py-14 text-center">
               <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
                 <SearchX className="h-7 w-7" aria-hidden="true" />
@@ -1428,6 +1432,51 @@ export default function InfiniteScrollPage() {
               >
                 Try again
               </Button>
+            </div>
+          )}
+
+          {activeOccasion && !allStylesBlocked && !allTonesBlocked && !hasMore && !isLoading && !loadError && (
+            <div className="deck-card mx-auto flex w-full max-w-md flex-col items-center justify-center space-y-5 px-6 py-12 text-center">
+              <div
+                className="flex h-14 w-14 items-center justify-center rounded-2xl bg-muted"
+                style={{ color: activeOccasion.accentColor }}
+              >
+                <OccasionIcon name={activeOccasion.icon} className="h-7 w-7" aria-hidden="true" />
+              </div>
+              <div className="space-y-1.5">
+                <h3 className="text-xl font-bold tracking-[-0.02em] text-card-foreground">
+                  {questions.length > 0
+                    ? `That's the whole ${activeOccasion.name} deck`
+                    : `Nothing left in the ${activeOccasion.name} deck`}
+                </h3>
+                <p className="mx-auto max-w-sm text-sm leading-relaxed text-muted-foreground">
+                  {questions.length > 0
+                    ? "Shuffle it for another round, or keep going with every question."
+                    : "You've seen or hidden every card in it. Keep going with every question instead."}
+                </p>
+              </div>
+              <div className="flex flex-wrap justify-center gap-2.5">
+                {questions.length > 0 && (
+                  <Button
+                    className="min-h-11 rounded-full px-6 font-semibold"
+                    onClick={() => {
+                      setSeenIds(new Set());
+                      setQuestions([]);
+                      setHasMore(true);
+                      window.scrollTo({ top: 0 });
+                    }}
+                  >
+                    Shuffle again
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  className="min-h-11 rounded-full bg-card px-6 font-semibold"
+                  onClick={() => handleSelectOccasion(null)}
+                >
+                  Browse every question
+                </Button>
+              </div>
             </div>
           )}
 

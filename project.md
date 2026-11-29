@@ -23,7 +23,7 @@ the `pre-teams-removal` tag.
 
 ### Completed
 - ✅ Infinite scroll interface for consumer browsing (replaced original swipe cards)
-- ✅ Occasion decks: /occasions pages and an occasion picker on the feed (v0.12.0.0)
+- ✅ Occasion decks: /occasions pages and an occasion picker on the feed (v0.12.0.0); hand-picked and curated in the admin portal (/admin/occasions)
 - ✅ Like/favorite system with persistence
 - ✅ AI question generation with category/tag/style/tone control
 - ✅ Admin dashboard (questions, styles/tones/topics, pool, pruning, duplicates)

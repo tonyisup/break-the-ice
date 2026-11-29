@@ -23,6 +23,8 @@ import PrunePage from "./pages/prune/page";
 import PruneSettingsPage from "./pages/prune/settings/page";
 import PoolPage from "./pages/pool/page";
 import GeneratorPage from "./pages/generator/page";
+import OccasionsAdminPage from "./pages/occasions/page";
+import OccasionEditorPage from "./pages/occasions/[occasionId]/page";
 import "./admin.css";
 
 // Mounted at /admin/*, so these paths are relative to /admin.
@@ -35,6 +37,8 @@ export default function AdminApp() {
         <Route path="reports" element={<ReportsPage />} />
         <Route path="questions" element={<QuestionsPage />} />
         <Route path="questions/:questionId" element={<QuestionDetailsPage />} />
+        <Route path="occasions" element={<OccasionsAdminPage />} />
+        <Route path="occasions/:occasionId" element={<OccasionEditorPage />} />
         <Route path="tags" element={<TagsPage />} />
         <Route path="topics" element={<TopicsPage />} />
         <Route path="styles" element={<StylesPage />} />

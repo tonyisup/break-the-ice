@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { useQuery } from "convex/react";
+import { api } from "../../../convex/_generated/api";
 import {
   ArrowLeft,
   ArrowRight,
@@ -15,29 +17,67 @@ import { Button } from "@/components/ui/button";
 import { PublicFooter, PublicHeader } from "@/components/PublicChrome";
 import { OccasionIcon } from "@/components/OccasionIcon";
 import {
-  OCCASIONS,
-  describeSampleCard,
   getOccasionAppUrl,
-  getOccasionBySlug,
-  type OccasionConfig,
+  getOccasionPageUrl,
+  type OccasionPage,
+  type OccasionSummary,
 } from "@/config/occasions";
+import { genericOccasionMetadata, notFoundMetadata } from "@/config/routeMetadata";
+import { applyPageMetadata } from "@/components/RouteMetadata";
 import { useTheme } from "@/hooks/useTheme";
 import NotFoundPage from "@/app/not-found/page";
 
+type SampleCard = OccasionPage["sampleCards"][number];
+
 export default function OccasionDetailPage() {
   useTheme();
-  const { slug } = useParams<{ slug: string }>();
-  const occasion = getOccasionBySlug(slug);
+  const { slug = "" } = useParams<{ slug: string }>();
+  const occasion = useQuery(api.core.occasions.getOccasion, { slug });
+  const occasions = useQuery(api.core.occasions.listOccasions, {});
 
-  if (!occasion) {
+  // The page's title and description are curated with the occasion, so they arrive with it.
+  useEffect(() => {
+    const path = getOccasionPageUrl({ slug });
+    if (occasion === undefined) applyPageMetadata(path, genericOccasionMetadata);
+    else if (occasion === null) applyPageMetadata(path, notFoundMetadata);
+    else applyPageMetadata(path, { title: occasion.seoTitle, description: occasion.seoDescription });
+  }, [slug, occasion]);
+
+  if (occasion === null) {
     return <NotFoundPage />;
   }
 
+  if (occasion === undefined) {
+    return (
+      <div className="landing-page deck-canvas relative isolate min-h-[100dvh] text-foreground flex flex-col">
+        <PublicHeader />
+        <main className="flex-1" aria-busy="true">
+          <section className="mx-auto w-full max-w-6xl px-5 py-12 md:px-10 md:py-16">
+            <div aria-hidden="true" className="h-10 w-2/3 max-w-xl animate-pulse rounded-2xl bg-card/70" />
+            <div aria-hidden="true" className="mt-6 h-24 w-full max-w-2xl animate-pulse rounded-2xl bg-card/60" />
+          </section>
+        </main>
+        <PublicFooter />
+      </div>
+    );
+  }
+
+  const related = (occasions ?? []).filter((item) => item.slug !== occasion.slug).slice(0, 4);
   // Keyed by slug: moving to another occasion starts it fresh, at its first card.
-  return <OccasionDetail key={occasion.slug} occasion={occasion} />;
+  return <OccasionDetail key={occasion.slug} occasion={occasion} relatedOccasions={related} />;
 }
 
-function OccasionDetail({ occasion }: { occasion: OccasionConfig }) {
+/** The colour bar across a card: its style's colour into its tone's, or the occasion's accent. */
+const cardGradient = (card: SampleCard, accent: string) =>
+  `linear-gradient(90deg, ${card.style?.color ?? accent}, ${card.tone?.color ?? card.style?.color ?? accent})`;
+
+function OccasionDetail({
+  occasion,
+  relatedOccasions,
+}: {
+  occasion: OccasionPage;
+  relatedOccasions: OccasionSummary[];
+}) {
   const [featuredIndex, setFeaturedIndex] = useState(0);
   const [copiedText, setCopiedText] = useState<string | null>(null);
   // One reset timer at a time, so an earlier copy can't clear a newer "Copied".
@@ -50,12 +90,8 @@ function OccasionDetail({ occasion }: { occasion: OccasionConfig }) {
   }, []);
 
   const appUrl = getOccasionAppUrl(occasion);
-  const featured =
-    occasion.sampleCards[featuredIndex % occasion.sampleCards.length];
-  const featuredLabels = featured ? describeSampleCard(featured) : undefined;
-  const relatedOccasions = OCCASIONS.filter(
-    (item) => item.slug !== occasion.slug,
-  ).slice(0, 4);
+  const featured: SampleCard | undefined =
+    occasion.sampleCards[featuredIndex % Math.max(1, occasion.sampleCards.length)];
 
   const handleCopy = async (text: string) => {
     try {
@@ -112,41 +148,45 @@ function OccasionDetail({ occasion }: { occasion: OccasionConfig }) {
                     <ArrowRight aria-hidden="true" />
                   </Link>
                 </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() =>
-                    setFeaturedIndex(
-                      (current) => (current + 1) % occasion.sampleCards.length,
-                    )
-                  }
-                  className="min-h-12 rounded-full border-border bg-card px-5 text-base font-semibold"
-                >
-                  <RefreshCw className="size-4" aria-hidden="true" />
-                  Draw another
-                </Button>
+                {occasion.sampleCards.length > 1 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() =>
+                      setFeaturedIndex(
+                        (current) => (current + 1) % occasion.sampleCards.length,
+                      )
+                    }
+                    className="min-h-12 rounded-full border-border bg-card px-5 text-base font-semibold"
+                  >
+                    <RefreshCw className="size-4" aria-hidden="true" />
+                    Draw another
+                  </Button>
+                )}
               </div>
             </div>
 
-            {featured && featuredLabels && (
+            {featured && (
               <div className="deck-card mx-auto w-full max-w-md overflow-hidden">
                 <div
                   aria-hidden="true"
                   className="h-1.5 w-full"
-                  style={{
-                    background: `linear-gradient(90deg, ${featuredLabels.style.color}, ${featuredLabels.tone.color})`,
-                  }}
+                  style={{ background: cardGradient(featured, occasion.accentColor) }}
                 />
                 <div className="flex flex-col justify-between p-5 sm:p-6">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-secondary/55 px-3 py-1.5 text-xs font-semibold text-foreground">
-                      <Compass
-                        className="size-3.5"
-                        style={{ color: featuredLabels.style.color }}
-                        aria-hidden="true"
-                      />
-                      {featuredLabels.style.name}
-                    </span>
+                    {featured.style ? (
+                      <span className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-secondary/55 px-3 py-1.5 text-xs font-semibold text-foreground">
+                        <Compass
+                          className="size-3.5"
+                          style={{ color: featured.style.color }}
+                          aria-hidden="true"
+                        />
+                        {featured.style.name}
+                      </span>
+                    ) : (
+                      <span />
+                    )}
                     <button
                       type="button"
                       onClick={() => void handleCopy(featured.text)}
@@ -171,28 +211,32 @@ function OccasionDetail({ occasion }: { occasion: OccasionConfig }) {
                   </div>
 
                   <div className="flex min-h-[175px] flex-col items-center justify-center px-3 py-8 text-center">
-                    <span className="mb-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold tracking-wide text-muted-foreground">
-                      <Flame
-                        className="size-3.5 text-primary"
-                        aria-hidden="true"
-                      />
-                      {featuredLabels.topic.name}
-                    </span>
+                    {featured.topic && (
+                      <span className="mb-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold tracking-wide text-muted-foreground">
+                        <Flame
+                          className="size-3.5 text-primary"
+                          aria-hidden="true"
+                        />
+                        {featured.topic.name}
+                      </span>
+                    )}
                     <p className="text-xl font-bold leading-[1.32] tracking-[-0.02em] text-balance text-card-foreground sm:text-2xl">
                       {featured.text}
                     </p>
                   </div>
 
-                  <div className="flex justify-end">
-                    <span className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-secondary/55 px-3 py-1.5 text-xs font-semibold text-foreground">
-                      <Sun
-                        className="size-3.5"
-                        style={{ color: featuredLabels.tone.color }}
-                        aria-hidden="true"
-                      />
-                      {featuredLabels.tone.name}
-                    </span>
-                  </div>
+                  {featured.tone && (
+                    <div className="flex justify-end">
+                      <span className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-secondary/55 px-3 py-1.5 text-xs font-semibold text-foreground">
+                        <Sun
+                          className="size-3.5"
+                          style={{ color: featured.tone.color }}
+                          aria-hidden="true"
+                        />
+                        {featured.tone.name}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -200,109 +244,112 @@ function OccasionDetail({ occasion }: { occasion: OccasionConfig }) {
         </section>
 
         {/* Sample Cards Grid */}
-        <section className="border-y border-border/70 bg-card/45 py-16 md:py-20">
-          <div className="mx-auto w-full max-w-6xl px-5 md:px-10">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-              <div>
-                <h2 className="text-2xl font-extrabold tracking-[-0.03em] md:text-3xl">
-                  Sample {occasion.shortName} cards
-                </h2>
-                <p className="mt-2 text-sm text-muted-foreground md:text-base">
-                  Steal one right now, or open the full deck for unlimited
-                  scrolling and Remix.
-                </p>
+        {occasion.sampleCards.length > 0 && (
+          <section className="border-y border-border/70 bg-card/45 py-16 md:py-20">
+            <div className="mx-auto w-full max-w-6xl px-5 md:px-10">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <h2 className="text-2xl font-extrabold tracking-[-0.03em] md:text-3xl">
+                    Sample {occasion.shortName} cards
+                  </h2>
+                  <p className="mt-2 text-sm text-muted-foreground md:text-base">
+                    Steal one right now, or open the full deck to go through
+                    every hand-picked card.
+                  </p>
+                </div>
+                <Button
+                  asChild
+                  variant="outline"
+                  className="w-fit rounded-full border-border bg-card font-semibold"
+                >
+                  <Link to={appUrl}>
+                    See more in the deck{" "}
+                    <ArrowRight className="size-4" aria-hidden="true" />
+                  </Link>
+                </Button>
               </div>
-              <Button
-                asChild
-                variant="outline"
-                className="w-fit rounded-full border-border bg-card font-semibold"
-              >
-                <Link to={appUrl}>
-                  See more in the deck{" "}
-                  <ArrowRight className="size-4" aria-hidden="true" />
-                </Link>
-              </Button>
-            </div>
 
-            <div className="mt-8 grid gap-5 md:grid-cols-2">
-              {occasion.sampleCards.map((card) => {
-                const labels = describeSampleCard(card);
-                return (
-                  <article
-                    key={card.text}
-                    className="deck-card flex flex-col justify-between overflow-hidden"
-                  >
-                    <div
-                      aria-hidden="true"
-                      className="h-1 w-full"
-                      style={{
-                        background: `linear-gradient(90deg, ${labels.style.color}, ${labels.tone.color})`,
-                      }}
-                    />
-                    <div className="flex flex-1 flex-col justify-between p-6">
-                      <div className="flex items-center justify-between gap-2 text-xs font-semibold text-muted-foreground">
-                        <span>{labels.style.name}</span>
-                        <span>{labels.tone.name}</span>
+              <div className="mt-8 grid gap-5 md:grid-cols-2">
+                {occasion.sampleCards.map((card) => {
+                  return (
+                    <article
+                      key={card._id}
+                      className="deck-card flex flex-col justify-between overflow-hidden"
+                    >
+                      <div
+                        aria-hidden="true"
+                        className="h-1 w-full"
+                        style={{ background: cardGradient(card, occasion.accentColor) }}
+                      />
+                      <div className="flex flex-1 flex-col justify-between p-6">
+                        <div className="flex items-center justify-between gap-2 text-xs font-semibold text-muted-foreground">
+                          <span>{card.style?.name}</span>
+                          <span>{card.tone?.name}</span>
+                        </div>
+                        <p className="my-5 text-lg font-bold leading-snug tracking-[-0.015em] text-card-foreground">
+                          {card.text}
+                        </p>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-muted-foreground">
+                            {card.topic?.name}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopy(card.text)}
+                            aria-label={`Copy: ${card.text}`}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-secondary/50 px-3 py-1 text-xs font-semibold text-foreground transition-colors hover:bg-secondary"
+                          >
+                            {copiedText === card.text ? (
+                              <>
+                                <Check
+                                  className="size-3.5 text-emerald-500"
+                                  aria-hidden="true"
+                                />
+                                Copied
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="size-3.5" aria-hidden="true" />
+                                Copy
+                              </>
+                            )}
+                          </button>
+                        </div>
                       </div>
-                      <p className="my-5 text-lg font-bold leading-snug tracking-[-0.015em] text-card-foreground">
-                        {card.text}
-                      </p>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-muted-foreground">
-                          {labels.topic.name}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => void handleCopy(card.text)}
-                          aria-label={`Copy: ${card.text}`}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-secondary/50 px-3 py-1 text-xs font-semibold text-foreground transition-colors hover:bg-secondary"
-                        >
-                          {copiedText === card.text ? (
-                            <>
-                              <Check
-                                className="size-3.5 text-emerald-500"
-                                aria-hidden="true"
-                              />
-                              Copied
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="size-3.5" aria-hidden="true" />
-                              Copy
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
+                    </article>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
+
+        )}
 
         {/* Tips + Related Occasions */}
         <section className="mx-auto w-full max-w-6xl px-5 py-16 md:px-10 md:py-20">
           <div className="grid gap-10 md:grid-cols-2">
-            <div className="deck-card p-6 sm:p-8">
-              <h2 className="text-xl font-bold tracking-[-0.02em] text-card-foreground md:text-2xl">
-                Tips for {occasion.shortName} prompts
-              </h2>
-              <ul className="mt-5 space-y-3.5 text-sm leading-relaxed text-muted-foreground md:text-base">
-                {occasion.tips.map((tip) => (
-                  <li key={tip} className="flex gap-3">
-                    <span
-                      aria-hidden="true"
-                      className="mt-2 size-1.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: occasion.accentColor }}
-                    />
-                    <span>{tip}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            {occasion.tips.length > 0 && (
+              <div className="deck-card p-6 sm:p-8">
+                <h2 className="text-xl font-bold tracking-[-0.02em] text-card-foreground md:text-2xl">
+                  Tips for {occasion.shortName} prompts
+                </h2>
+                <ul className="mt-5 space-y-3.5 text-sm leading-relaxed text-muted-foreground md:text-base">
+                  {occasion.tips.map((tip) => (
+                    <li key={tip} className="flex gap-3">
+                      <span
+                        aria-hidden="true"
+                        className="mt-2 size-1.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: occasion.accentColor }}
+                      />
+                      <span>{tip}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             <div className="deck-card flex flex-col justify-between p-6 sm:p-8">
+              {relatedOccasions.length > 0 && (
               <div>
                 <h2 className="text-xl font-bold tracking-[-0.02em] text-card-foreground md:text-2xl">
                   Try another occasion
@@ -311,7 +358,7 @@ function OccasionDetail({ occasion }: { occasion: OccasionConfig }) {
                   {relatedOccasions.map((related) => (
                     <Link
                       key={related.slug}
-                      to={`/occasions/${related.slug}`}
+                      to={getOccasionPageUrl(related)}
                       className="flex items-center gap-2.5 rounded-2xl border border-border/80 bg-secondary/40 px-4 py-3 text-sm font-semibold text-foreground transition-colors hover:bg-secondary"
                     >
                       <OccasionIcon
@@ -325,6 +372,7 @@ function OccasionDetail({ occasion }: { occasion: OccasionConfig }) {
                   ))}
                 </div>
               </div>
+              )}
 
               <div className="mt-6">
                 <Button

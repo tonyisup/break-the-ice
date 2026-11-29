@@ -2,8 +2,17 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { toast } from "sonner";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { useQuery } from "convex/react";
 import OccasionDetailPage from "./OccasionDetailPage";
-import { getOccasionBySlug } from "@/config/occasions";
+import { OCCASION_PAGES, OCCASION_SUMMARIES } from "./fixtures";
+
+vi.mock("convex/react", () => ({ useQuery: vi.fn() }));
+vi.mock("../../../convex/_generated/api", () => ({
+  api: { core: { occasions: { getOccasion: "getOccasion", listOccasions: "listOccasions" } } },
+}));
+
+let loaded = true;
+const getOccasionBySlug = (slug: string) => OCCASION_PAGES[slug];
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/hooks/useTheme", () => ({ useTheme: () => ({ theme: "light", setTheme: vi.fn() }) }));
@@ -23,18 +32,44 @@ const renderAt = (path: string) =>
 
 describe("OccasionDetailPage", () => {
   beforeEach(() => {
+    loaded = true;
     window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
+    vi.mocked(useQuery).mockImplementation(((name: string, args: { slug: string }) => {
+      if (!loaded) return undefined;
+      if (name === "listOccasions") return OCCASION_SUMMARIES;
+      return Object.prototype.hasOwnProperty.call(OCCASION_PAGES, args.slug) ? OCCASION_PAGES[args.slug] : null;
+    }) as unknown as typeof useQuery);
   });
 
-  it.each(["constructor", "toString", "not-real"])("shows the not-found page for /occasions/%s", (slug) => {
-    renderAt(`/occasions/${slug}`);
+  it("shows the not-found page when no published occasion has that name", () => {
+    renderAt("/occasions/not-real");
     expect(screen.getByText("Error 404")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /draw another/i })).toBeNull();
+    expect(document.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex, nofollow");
+  });
+
+  it("shows a placeholder while the occasion loads, then the curated copy and title", () => {
+    loaded = false;
+    const view = renderAt("/occasions/dinner-party");
+    expect(screen.queryByText("Error 404")).toBeNull();
+    expect(document.title).toBe("Conversation Starters by Occasion | Break the Ice(berg)");
+
+    loaded = true;
+    view.rerender(
+      <MemoryRouter initialEntries={["/occasions/dinner-party"]}>
+        <Routes>
+          <Route path="/occasions/:slug" element={<OccasionDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Dinner Party heading");
+    expect(document.title).toBe("Dinner Party Conversation Starters | Break the Ice(berg)");
+    expect(document.querySelector('meta[name="description"]')?.getAttribute("content")).toBe("Dinner Party questions.");
   });
 
   it("names each sample card's copy button after its question", () => {
-    renderAt("/occasions/road-trip");
-    for (const card of getOccasionBySlug("road-trip")!.sampleCards) {
+    renderAt("/occasions/dinner-party");
+    for (const card of getOccasionBySlug("dinner-party")!.sampleCards) {
       expect(screen.getByRole("button", { name: `Copy: ${card.text}` })).toBeInTheDocument();
     }
   });
@@ -84,12 +119,12 @@ describe("OccasionDetailPage", () => {
   it("keeps Copied on a card copied again until its own two seconds end", async () => {
     vi.useFakeTimers();
     try {
-      const [first, second] = getOccasionBySlug("road-trip")!.sampleCards;
+      const [first, second] = getOccasionBySlug("dinner-party")!.sampleCards;
       Object.defineProperty(navigator, "clipboard", {
         value: { writeText: vi.fn().mockResolvedValue(undefined) },
         configurable: true,
       });
-      renderAt("/occasions/road-trip");
+      renderAt("/occasions/dinner-party");
       const copyFirst = screen.getByRole("button", { name: `Copy: ${first.text}` });
       const copySecond = screen.getByRole("button", { name: `Copy: ${second.text}` });
 

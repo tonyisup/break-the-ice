@@ -2,6 +2,22 @@
 
 All notable changes to Break the Ice are recorded here.
 
+## [0.13.0.0] - 2026-11-29
+
+### Added
+- Admins can curate occasion decks on the new Occasions page in the admin portal. Create an occasion, write its page (name, short name, URL, tagline, page heading and intro, search title and description, tips, colour and icon), pick its questions from the library with search and style, tone and topic filters, star up to six as sample cards, reorder them, and publish or unpublish. Only drafts can be deleted, and a published occasion's URL is locked so links keep working.
+- A one-time seed copies the eight shipped occasions into the database, each starting with up to 30 of its most-liked public questions: `npx convex run internal/occasions:seedOccasions '{"dryRun": true}'`, then `'{"dryRun": false}'`. It skips occasions that already exist.
+
+### Changed
+- An occasion deck in the feed now holds only its hand-picked questions, shuffled. There are no AI top-ups; when the deck runs out you can shuffle it again or browse every question. Choosing a style, tone or topic filter leaves the deck.
+- The /occasions pages, the home page's occasion section, the feed's occasion buttons, server-rendered page titles and descriptions, and /sitemap.xml all come from published occasions. Sample cards are real library questions.
+- A published occasion stays visible only while it has a public sample card. If its samples are pruned, made private or deleted, it drops off the site and the admin list says why until another question is starred.
+
+### Fixed
+- The occasion page and sitemap stop waiting for the database after 1.5 seconds and fall back instead of hanging.
+
+**Deploy order:** deploy Convex to production and run the seed there before the frontend goes live. Until the new Convex functions exist, the home page, the feed and the occasion pages show an error screen; until the seed runs, the occasion pages return 404.
+
 ## [0.12.0.0] - 2026-11-28
 
 ### Added
