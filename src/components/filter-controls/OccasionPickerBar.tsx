@@ -1,18 +1,21 @@
-import { OCCASIONS, type OccasionConfig } from "@/config/occasions";
+import type { OccasionSummary } from "@/config/occasions";
 import { OccasionIcon } from "@/components/OccasionIcon";
 import { cn } from "@/lib/utils";
 
 export interface OccasionPickerBarProps {
+  occasions: readonly OccasionSummary[];
   activeSlug: string | null;
-  onSelect: (occasion: OccasionConfig | null) => void;
+  onSelect: (occasion: OccasionSummary | null) => void;
   className?: string;
 }
 
 export function OccasionPickerBar({
+  occasions,
   activeSlug,
   onSelect,
   className,
 }: OccasionPickerBarProps) {
+  if (occasions.length === 0) return null;
   return (
     <div
       role="group"
@@ -22,7 +25,7 @@ export function OccasionPickerBar({
         className,
       )}
     >
-      {OCCASIONS.map((occasion) => {
+      {occasions.map((occasion) => {
         const isActive = activeSlug === occasion.slug;
         return (
           <button

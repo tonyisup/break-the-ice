@@ -46,6 +46,10 @@
   ],
   "rewrites": [
     {
+      "source": "/sitemap.xml",
+      "destination": "/api/sitemap"
+    },
+    {
       "source": "/question/:id",
       "destination": "/api/question"
     },

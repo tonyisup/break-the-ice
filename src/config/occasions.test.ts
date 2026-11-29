@@ -1,14 +1,19 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { JSDOM } from "jsdom";
-import { OCCASIONS, applyOccasionFilters, getOccasionAppUrl, getOccasionBySlug } from "./occasions";
+import { getOccasionAppUrl, getOccasionPageUrl } from "./occasions";
+import { occasionSlugFromPath } from "./routeMetadata";
 import {
   STYLE_BRIEF_LINES,
   TONE_BRIEF_LINES,
   TOPIC_BRIEF_LINES,
 } from "../../convex/data/briefLines";
+import { OCCASION_SEEDS } from "../../convex/data/occasionSeeds";
+import { occasionCopyErrors, occasionPublishBlockers } from "../../convex/lib/occasions";
 import { renderPageResponse } from "../../api/_pageMetadata";
+import { renderSitemap } from "../../api/_sitemap";
+import { convexClient } from "../../api/_lib/convex";
+import sitemapHandler from "../../api/sitemap";
+import { ConvexHttpClient } from "convex/browser";
 
 const indexHtml = `<!doctype html>
 <html lang="en">
@@ -18,101 +23,162 @@ const indexHtml = `<!doctype html>
   <body><div id="root"></div></body>
 </html>`;
 
-describe("occasions config", () => {
-  it("maps every occasion filter slug to a real style, tone, or topic", () => {
+const parse = (html: string) => new JSDOM(html).window.document;
+
+describe("occasion seeds", () => {
+  it("gives every seeded occasion valid, publishable copy and one real filter to fill it from", () => {
     const slugs = new Set<string>();
+    for (const seed of OCCASION_SEEDS) {
+      expect(slugs.has(seed.slug), seed.slug).toBe(false);
+      slugs.add(seed.slug);
+      const { filters, ...copy } = seed;
+      expect(occasionCopyErrors(copy), seed.slug).toEqual([]);
+      expect(occasionPublishBlockers(copy, { publicQuestions: 1, publicSamples: 1 }), seed.slug).toEqual([]);
 
-    for (const occasion of OCCASIONS) {
-      expect(slugs.has(occasion.slug)).toBe(false);
-      slugs.add(occasion.slug);
-      expect(occasion.sampleCards.length).toBeGreaterThanOrEqual(3);
-      expect(getOccasionBySlug(occasion.slug)).toBe(occasion);
-      expect(getOccasionAppUrl(occasion)).toBe(`/app?occasion=${occasion.slug}`);
-
-      if (occasion.filters.style) {
-        expect(STYLE_BRIEF_LINES).toHaveProperty(occasion.filters.style);
-      }
-      if (occasion.filters.tone) {
-        expect(TONE_BRIEF_LINES).toHaveProperty(occasion.filters.tone);
-      }
-      if (occasion.filters.topic) {
-        expect(TOPIC_BRIEF_LINES).toHaveProperty(occasion.filters.topic);
-      }
-      expect(
-        Boolean(occasion.filters.style || occasion.filters.tone || occasion.filters.topic),
-      ).toBe(true);
+      const set = Object.entries(filters).filter(([, value]) => value);
+      expect(set, seed.slug).toHaveLength(1);
+      if (filters.style) expect(STYLE_BRIEF_LINES).toHaveProperty(filters.style);
+      if (filters.tone) expect(TONE_BRIEF_LINES).toHaveProperty(filters.tone);
+      if (filters.topic) expect(TOPIC_BRIEF_LINES).toHaveProperty(filters.topic);
     }
   });
+});
 
-  it("labels every sample card with a real style, tone and topic", () => {
-    for (const occasion of OCCASIONS) {
-      for (const card of occasion.sampleCards) {
-        expect(STYLE_BRIEF_LINES).toHaveProperty(card.style);
-        expect(TONE_BRIEF_LINES).toHaveProperty(card.tone);
-        expect(TOPIC_BRIEF_LINES).toHaveProperty(card.topic);
-      }
-    }
+describe("occasion URLs", () => {
+  it("builds the page and deck links", () => {
+    expect(getOccasionPageUrl({ slug: "first-date" })).toBe("/occasions/first-date");
+    expect(getOccasionAppUrl({ slug: "first-date" })).toBe("/app?occasion=first-date");
   });
 
-  it("gives every occasion one filter that all its sample cards fit", () => {
-    for (const occasion of OCCASIONS) {
-      const filters = Object.entries(occasion.filters).filter(([, value]) => value);
-      expect(filters, occasion.slug).toHaveLength(1);
-      const [[key, value]] = filters as [["style" | "tone" | "topic", string]];
-      for (const card of occasion.sampleCards) {
-        expect(card[key], `${occasion.slug}: ${card.text}`).toBe(value);
-      }
-    }
+  it.each([
+    ["/occasions/first-date", "first-date"],
+    ["/occasions", null],
+    ["/occasions/a/b", null],
+    ["/app", null],
+  ])("reads the occasion in %s", (path, slug) => {
+    expect(occasionSlugFromPath(path)).toBe(slug);
+  });
+});
+
+describe("occasion page metadata", () => {
+  it("renders the /occasions index as a known page", () => {
+    const response = renderPageResponse(indexHtml, "/occasions");
+    expect(response.statusCode).toBe(200);
+    const doc = parse(response.html);
+    expect(doc.title).toContain("Occasion");
+    expect(doc.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("index, follow");
   });
 
-  it("lists exactly the configured occasion pages in the sitemap", () => {
-    const sitemap = readFileSync(path.resolve(process.cwd(), "public/sitemap.xml"), "utf8");
-    const listed = [...sitemap.matchAll(/\/occasions\/([^<]+)<\/loc>/g)].map((match) => match[1]);
-    expect(listed.sort()).toEqual(OCCASIONS.map((occasion) => occasion.slug).sort());
-    expect(sitemap).toContain("<loc>https://breaktheiceberg.com/occasions</loc>");
-  });
-
-  it.each(["constructor", "toString", "hasOwnProperty", "__proto__"])(
-    "returns undefined for the built-in object key %s",
-    (slug) => {
-      expect(getOccasionBySlug(slug)).toBeUndefined();
-    },
-  );
-
-  it("renders unique SEO metadata for /occasions and each occasion page, and 404 for unknown slugs", () => {
-    const indexResponse = renderPageResponse(indexHtml, "/occasions");
-    expect(indexResponse.statusCode).toBe(200);
-    const indexDoc = new JSDOM(indexResponse.html).window.document;
-    expect(indexDoc.title).toContain("Occasion");
-    expect(indexDoc.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe(
-      "index, follow",
-    );
-
-    const detailResponse = renderPageResponse(indexHtml, "/occasions/dinner-party");
-    expect(detailResponse.statusCode).toBe(200);
-    const detailDoc = new JSDOM(detailResponse.html).window.document;
-    expect(detailDoc.title).toBe("Dinner Party Conversation Starters | Break the Ice(berg)");
-    expect(detailDoc.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(
+  it("uses a published occasion's own search title and description", () => {
+    const response = renderPageResponse(indexHtml, "/occasions/dinner-party", {
+      title: "Dinner Party Conversation Starters | Break the Ice(berg)",
+      description: "Dinner party questions.",
+    });
+    expect(response.statusCode).toBe(200);
+    const doc = parse(response.html);
+    expect(doc.title).toBe("Dinner Party Conversation Starters | Break the Ice(berg)");
+    expect(doc.querySelector('meta[name="description"]')?.getAttribute("content")).toBe("Dinner party questions.");
+    expect(doc.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(
       "https://breaktheiceberg.com/occasions/dinner-party",
     );
+  });
 
-    const missingResponse = renderPageResponse(indexHtml, "/occasions/not-real");
-    expect(missingResponse.statusCode).toBe(404);
-    const missingDoc = new JSDOM(missingResponse.html).window.document;
-    expect(missingDoc.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe(
+  it("answers 404 for an occasion that isn't published", () => {
+    const response = renderPageResponse(indexHtml, "/occasions/not-real", null);
+    expect(response.statusCode).toBe(404);
+    expect(parse(response.html).querySelector('meta[name="robots"]')?.getAttribute("content")).toBe(
       "noindex, nofollow",
     );
   });
 
-  // Generated by /ship test coverage audit.
-  // Value: protects=applyOccasionFilters keeps explicit filters, fills only missing or empty ones, drops occasion; fails_when=it overwrites an explicit filter or leaves occasion; why_new=only reached indirectly via page mocks; seam=none; no_claim=none beyond protects
-  it.each([
-    ["occasion=x&tone=witty", { tone: "cozy", topic: "food" }, "tone=witty&topic=food"],
-    ["occasion=x&tone=", { tone: "cozy" }, "tone=cozy"],
-    ["occasion=x&page=2", {}, "page=2"],
-  ])("applyOccasionFilters(%s)", (query, filters, expected) => {
-    const params = new URLSearchParams(query);
-    applyOccasionFilters(params, { filters });
-    expect(params.toString()).toBe(expected);
+  it("keeps an occasion page up, with generic metadata, when the lookup fails", () => {
+    const response = renderPageResponse(indexHtml, "/occasions/dinner-party", undefined);
+    expect(response.statusCode).toBe(200);
+    const doc = parse(response.html);
+    expect(doc.title).toBe("Conversation Starters by Occasion | Break the Ice(berg)");
+    expect(doc.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("index, follow");
+  });
+
+  it("answers 404 for a deeper path under /occasions", () => {
+    expect(renderPageResponse(indexHtml, "/occasions/a/b").statusCode).toBe(404);
+  });
+});
+
+describe("sitemap", () => {
+  it("lists the fixed pages with each published occasion after /occasions", () => {
+    const doc = new JSDOM(renderSitemap(["first-date", "road-trip"]), { contentType: "text/xml" }).window.document;
+    const locs = [...doc.querySelectorAll("loc")].map((loc) => loc.textContent);
+    expect(locs).toEqual([
+      "https://breaktheiceberg.com/",
+      "https://breaktheiceberg.com/occasions",
+      "https://breaktheiceberg.com/occasions/first-date",
+      "https://breaktheiceberg.com/occasions/road-trip",
+      "https://breaktheiceberg.com/about",
+      "https://breaktheiceberg.com/contact",
+      "https://breaktheiceberg.com/privacy",
+      "https://breaktheiceberg.com/terms",
+      "https://breaktheiceberg.com/cookies",
+      "https://breaktheiceberg.com/data-retention",
+    ]);
+  });
+
+  it("still lists the fixed pages when there are no occasions", () => {
+    expect(renderSitemap([])).toContain("<loc>https://breaktheiceberg.com/about</loc>");
+    expect(renderSitemap([])).not.toContain("/occasions/");
+  });
+});
+
+describe("convexClient", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("is null when no deployment URL is set, so pages fall back to generic metadata", () => {
+    vi.stubEnv("VITE_CONVEX_URL", "");
+    vi.stubEnv("CONVEX_URL", "");
+    vi.stubEnv("NEXT_PUBLIC_CONVEX_URL", "");
+    expect(convexClient()).toBeNull();
+  });
+
+  it("uses the first deployment URL it finds", () => {
+    vi.stubEnv("VITE_CONVEX_URL", "");
+    vi.stubEnv("CONVEX_URL", "https://example-123.convex.cloud");
+    vi.stubEnv("NEXT_PUBLIC_CONVEX_URL", "");
+    expect(convexClient()?.url).toBe("https://example-123.convex.cloud");
+  });
+});
+
+// Generated by /ship test coverage audit.
+// Value: protects=/sitemap.xml still lists the fixed pages when the occasion lookup fails, without an hour of edge cache; fails_when=the catch or the no-cache header on failure is dropped; why_new=only renderSitemap was tested, not the handler; seam=none; no_claim=Vercel rewrite routing
+describe("sitemap handler", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  const fakeResponse = () => {
+    const headers: Record<string, string> = {};
+    const response = {
+      statusCode: 0,
+      body: "",
+      setHeader: (name: string, value: string) => { headers[name] = value; return response; },
+      status: (code: number) => { response.statusCode = code; return response; },
+      send: (body: string) => { response.body = body; return response; },
+    };
+    return { response, headers };
+  };
+  const run = async () => {
+    const { response, headers } = fakeResponse();
+    await sitemapHandler({} as never, response as never);
+    return { ...response, headers };
+  };
+
+  it("serves the fixed pages, uncached, when the occasion lookup fails", async () => {
+    vi.stubEnv("VITE_CONVEX_URL", "https://example-123.convex.cloud");
+    vi.spyOn(ConvexHttpClient.prototype, "query").mockRejectedValue(new Error("offline"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const result = await run();
+    expect(result.statusCode).toBe(200);
+    expect(result.body).toContain("<loc>https://breaktheiceberg.com/about</loc>");
+    expect(result.body).not.toContain("/occasions/");
+    expect(result.headers["Cache-Control"]).toBe("public, max-age=0, must-revalidate");
   });
 });

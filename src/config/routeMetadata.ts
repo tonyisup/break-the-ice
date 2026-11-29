@@ -1,4 +1,3 @@
-import { OCCASIONS } from "./occasions.js";
 import { siteConfig } from "./site.js";
 
 export type PageMetadata = {
@@ -7,15 +6,26 @@ export type PageMetadata = {
   noIndex?: boolean;
 };
 
-const occasionRouteMetadata: Record<string, PageMetadata> = Object.fromEntries(
-  OCCASIONS.map((occasion) => [
-    `/occasions/${occasion.slug}`,
-    {
-      title: occasion.seoTitle,
-      description: occasion.seoDescription,
-    },
-  ]),
-);
+// Occasion pages (/occasions/<slug>) are curated in the database: the server looks each one up
+// (api/page.ts) and the page sets its own metadata once it loads (OccasionDetailPage).
+const OCCASION_PATH = /^\/occasions\/([^/]+)$/;
+
+/** The occasion slug in a normalized path such as /occasions/first-date, or null. */
+export const occasionSlugFromPath = (pathname: string): string | null =>
+  OCCASION_PATH.exec(pathname)?.[1] ?? null;
+
+/** What an occasion page says before, or without, its own copy. */
+export const genericOccasionMetadata: PageMetadata = {
+  title: "Conversation Starters by Occasion | Break the Ice(berg)",
+  description:
+    "A hand-picked deck of conversation starters for the moment you're in, from Break the Ice(berg).",
+};
+
+export const notFoundMetadata: PageMetadata = {
+  title: `Page Not Found | ${siteConfig.name}`,
+  description: "The page you requested could not be found.",
+  noIndex: true,
+};
 
 export const publicRouteMetadata: Record<string, PageMetadata> = {
   "/": {
@@ -27,7 +37,6 @@ export const publicRouteMetadata: Record<string, PageMetadata> = {
     description:
       "Browse conversation starters for first dates, dinner parties, road trips, family dinners, game nights, and more.",
   },
-  ...occasionRouteMetadata,
   "/about": {
     title: "About | Break the Ice(berg)",
     description:
@@ -125,9 +134,7 @@ export const getRouteMetadata = (pathname: string): PageMetadata => {
     };
   }
 
-  return {
-    title: `Page Not Found | ${siteConfig.name}`,
-    description: "The page you requested could not be found.",
-    noIndex: true,
-  };
+  if (occasionSlugFromPath(pathname)) return genericOccasionMetadata;
+
+  return notFoundMetadata;
 };

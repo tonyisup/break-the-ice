@@ -1,7 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { normalizePagePath, renderPageResponse } from "./_pageMetadata.js";
+import { api } from "../convex/_generated/api.js";
+import { occasionSlugFromPath } from "../src/config/routeMetadata.js";
+import { normalizePagePath, renderPageResponse, type OccasionLookup } from "./_pageMetadata.js";
+import { convexClient } from "./_lib/convex.js";
 
 let cachedIndexHtml: string | null = null;
 
@@ -13,13 +16,28 @@ const getIndexHtml = () => {
   return cachedIndexHtml;
 };
 
-export default function handler(
+/** Looks up a published occasion's search title and description. */
+const lookUpOccasion = async (slug: string): Promise<OccasionLookup> => {
+  const convex = convexClient();
+  if (!convex) return undefined;
+  try {
+    const occasion = await convex.query(api.core.occasions.getOccasion, { slug });
+    return occasion ? { title: occasion.seoTitle, description: occasion.seoDescription } : null;
+  } catch (error) {
+    console.error("Occasion lookup failed", error);
+    return undefined;
+  }
+};
+
+export default async function handler(
   request: VercelRequest,
   response: VercelResponse,
 ) {
   try {
     const pathname = normalizePagePath(request.query.path);
-    const page = renderPageResponse(getIndexHtml(), pathname);
+    const occasionSlug = occasionSlugFromPath(pathname);
+    const occasion = occasionSlug ? await lookUpOccasion(occasionSlug) : undefined;
+    const page = renderPageResponse(getIndexHtml(), pathname, occasion);
 
     response.setHeader("Content-Type", "text/html; charset=utf-8");
     response.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
