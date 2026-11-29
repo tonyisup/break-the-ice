@@ -220,6 +220,14 @@ The daily newsletter only sends where `NEWSLETTER_SENDING_ENABLED=true`, so set 
 before the first deploy that includes this check, or production stops sending:
 `npx convex env set NEWSLETTER_SENDING_ENABLED true --prod`.
 
+Occasion decks moved into the database in v0.13.0.0. Deploy Convex to production and run the
+one-time seed there before that frontend goes live:
+`npx convex run --prod internal/occasions:seedOccasions '{"dryRun": true}'`, then
+`npx convex run --prod internal/occasions:seedOccasions '{"dryRun": false}'`. It skips
+occasions that already exist, so running it again is safe. Until the new Convex functions
+exist, the home page, the feed and the occasion pages show an error screen; until the seed
+runs, the occasion pages return 404.
+
 ## Stack
 
 *   **Frontend**: [React](https://react.dev/), [Vite](https://vitejs.dev/), [TypeScript](https://www.typescriptlang.org/)
