@@ -239,6 +239,39 @@
       "convex/user_deletion.test.ts",
       "convex/clerk.test.ts",
       "convex/core/users.test.ts"
+    ],
+    "convex/admin/occasions.ts": [
+      "convex/occasions.test.ts"
+    ],
+    "convex/core/occasions.ts": [
+      "convex/occasions.test.ts"
+    ],
+    "convex/internal/occasions.ts": [
+      "convex/occasions.test.ts"
+    ],
+    "convex/lib/occasionQuestions.ts": [
+      "convex/occasions.test.ts"
+    ],
+    "convex/lib/questionPreferences.ts": [
+      "convex/occasions.test.ts",
+      "convex/generation_quality.test.ts"
+    ],
+    "api/_lib/convex.ts": [
+      "src/config/occasions.test.ts"
+    ],
+    "api/page.ts": [
+      "src/config/pageResponse.regression-1.test.ts",
+      "src/config/occasions.test.ts"
+    ],
+    "api/sitemap.ts": [
+      "src/config/occasions.test.ts"
+    ],
+    "src/admin/AdminApp.tsx": [
+      "src/admin/boundary.test.ts",
+      "src/admin/pages/occasions/page.test.tsx"
+    ],
+    "src/admin/components/AdminSidebar.tsx": [
+      "src/admin/boundary.test.ts"
     ]
   },
   "selection": {},

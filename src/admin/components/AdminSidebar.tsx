@@ -15,6 +15,7 @@ import {
 	Box,
 	Sparkles,
 	Mail,
+	CalendarHeart,
 } from "lucide-react"
 import { Link, useLocation } from "react-router-dom"
 
@@ -41,6 +42,7 @@ const navGroups = [
       { title: "AI Generator", url: "/admin/generator", icon: Sparkles },
       { title: "Review queue", url: "/admin/review", icon: Inbox },
       { title: "Questions", url: "/admin/questions", icon: MessageSquare },
+      { title: "Occasions", url: "/admin/occasions", icon: CalendarHeart },
       { title: "Reports", url: "/admin/reports", icon: ChartColumn },
     ],
   },
