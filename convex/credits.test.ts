@@ -1,0 +1,380 @@
+/// <reference types="vite/client" />
+import { convexTest } from "convex-test";
+import Stripe from "stripe";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import schema from "./schema";
+import { ERROR_CODES } from "./constants";
+import { refundedCredits } from "./lib/credits";
+import { convexErrorData } from "./lib/errorData";
+import { PACK_OFFER } from "./lib/packOffer";
+
+// Stripe is the only network edge. Webhook events are signed for real with a test secret; the
+// API client the actions use is a fake.
+const fakeStripe = {
+  checkout: { sessions: { create: vi.fn(), retrieve: vi.fn() } },
+};
+vi.mock("./lib/stripe", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./lib/stripe")>()),
+  stripeClient: () => fakeStripe,
+}));
+
+const ME = { subject: "me-clerk", tokenIdentifier: "test|me-clerk", email: "me@example.com" };
+const SECRET = "whsec_test_secret";
+const ENV_KEYS = ["STRIPE_WEBHOOK_SECRET", "PACKS_ENABLED", "STRIPE_PRICE_ID", "NEXT_PUBLIC_APP_URL"] as const;
+const PRICE = 500;
+
+beforeEach(() => {
+  for (const key of ENV_KEYS) delete process.env[key];
+  process.env.STRIPE_WEBHOOK_SECRET = SECRET;
+  fakeStripe.checkout.sessions.create.mockReset();
+  fakeStripe.checkout.sessions.retrieve.mockReset();
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  for (const key of ENV_KEYS) delete process.env[key];
+});
+
+async function setup({ credits = 0 }: { credits?: number } = {}) {
+  const t = convexTest(schema, import.meta.glob("./**/*.ts"));
+  const meId = await t.run(async (ctx) => {
+    const id = await ctx.db.insert("users", { email: ME.email, clerkId: ME.subject });
+    await ctx.db.insert("userAiUsage", { userId: id, count: 0, cycleStart: Date.now(), credits });
+    return id;
+  });
+  return { t, meId };
+}
+type S = Awaited<ReturnType<typeof setup>>;
+
+function session(meId: Id<"users"> | string, fields: Partial<Stripe.Checkout.Session> = {}) {
+  return {
+    id: "cs_test_1",
+    object: "checkout.session",
+    payment_status: "paid",
+    payment_intent: "pi_1",
+    client_reference_id: meId,
+    metadata: { userId: meId, packId: PACK_OFFER.id },
+    amount_subtotal: PRICE,
+    amount_total: PRICE,
+    currency: "usd",
+    ...fields,
+  };
+}
+
+let eventCount = 0;
+/** Posts a Stripe event to the webhook as Stripe would, signed with `secret`. */
+async function deliver(s: S, type: string, object: object, { id = `evt_${++eventCount}`, secret = SECRET } = {}) {
+  const payload = JSON.stringify({ id, object: "event", type, data: { object } });
+  const signature = Stripe.webhooks.generateTestHeaderString({ payload, secret });
+  const response = await s.t.fetch("/stripe-webhook", {
+    method: "POST",
+    headers: { "stripe-signature": signature, "content-type": "application/json" },
+    body: payload,
+  });
+  return { status: response.status, id };
+}
+const refund = (amountRefunded: number, amount = PRICE) => ({ object: "charge", payment_intent: "pi_1", amount, amount_refunded: amountRefunded });
+const dispute = (status: string) => ({ object: "dispute", payment_intent: "pi_1", status });
+
+async function balance(s: S) {
+  const row = await s.t.run((ctx) => ctx.db.query("userAiUsage").withIndex("by_userId", (q) => q.eq("userId", s.meId)).unique());
+  return row?.credits ?? 0;
+}
+const purchases = (s: S) => s.t.run((ctx) => ctx.db.query("creditPurchases").collect());
+const spendCredits = (s: S, n: number) =>
+  s.t.run(async (ctx) => {
+    const row = (await ctx.db.query("userAiUsage").withIndex("by_userId", (q) => q.eq("userId", s.meId)).unique())!;
+    await ctx.db.patch(row._id, { credits: (row.credits ?? 0) - n });
+  });
+
+describe("the refunded share", () => {
+  test("is rounded up, never more than the pack, and a full refund takes everything", () => {
+    expect(refundedCredits(25, 100, 500)).toBe(5);
+    expect(refundedCredits(25, 101, 500)).toBe(6);
+    expect(refundedCredits(25, 400, 500)).toBe(20);
+    expect(refundedCredits(25, 500, 500)).toBe(25);
+    expect(refundedCredits(25, 0, 500)).toBe(0);
+  });
+});
+
+// Value: protects=a payment grants its pack once, only for the right amount, and to the buyer;
+// fails_when=dedupe, the amount check or the signature check is removed; why_new=no Stripe path existed;
+// seam=none; no_claim=a live Stripe account or Managed Payments tax handling
+describe("the webhook", () => {
+  test("a paid checkout grants the pack once, however often it is delivered", async () => {
+    const s = await setup();
+    const first = await deliver(s, "checkout.session.completed", session(s.meId));
+    expect(first.status).toBe(200);
+    await deliver(s, "checkout.session.completed", session(s.meId), { id: first.id });
+    await deliver(s, "checkout.session.completed", session(s.meId));
+    expect(await balance(s)).toBe(PACK_OFFER.generations);
+    expect((await purchases(s)).map((p) => [p.status, p.credits, p.creditsApplied])).toEqual([["paid", 25, 25]]);
+    const ledger = await s.t.run((ctx) => ctx.db.query("creditLedger").collect());
+    expect(ledger.map((row) => [row.reason, row.delta])).toEqual([["purchase", 25]]);
+  });
+
+  test("a bad signature is refused and changes nothing", async () => {
+    const s = await setup();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await deliver(s, "checkout.session.completed", session(s.meId), { secret: "whsec_wrong" })).status).toBe(400);
+    const missing = await s.t.fetch("/stripe-webhook", { method: "POST", body: "{}" });
+    expect(missing.status).toBe(400);
+    expect(await balance(s)).toBe(0);
+  });
+
+  test("an unpaid checkout waits for its async payment", async () => {
+    const s = await setup();
+    await deliver(s, "checkout.session.completed", session(s.meId, { payment_status: "unpaid" }));
+    expect(await balance(s)).toBe(0);
+    await deliver(s, "checkout.session.async_payment_succeeded", session(s.meId));
+    expect(await balance(s)).toBe(25);
+  });
+
+  test.each([
+    ["a different amount", { amount_subtotal: 100 }],
+    ["a different currency", { currency: "eur" }],
+    ["another pack", { metadata: { packId: "pack-other" } }],
+  ])("%s is saved for review and grants nothing", async (_what, fields) => {
+    const s = await setup();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await deliver(s, "checkout.session.completed", session(s.meId, fields as Partial<Stripe.Checkout.Session>));
+    expect(await balance(s)).toBe(0);
+    expect((await purchases(s)).map((p) => [p.status, p.creditsApplied])).toEqual([["needs_review", 0]]);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("granted no credits"));
+  });
+
+  test("tax on top doesn't count against the amount: only the subtotal is checked", async () => {
+    const s = await setup();
+    await deliver(s, "checkout.session.completed", session(s.meId, { amount_total: 545 }));
+    expect(await balance(s)).toBe(25);
+  });
+
+  test("a payment for an account that is gone is kept with no credits and logged", async () => {
+    const s = await setup();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await deliver(s, "checkout.session.completed", session("not-a-user"));
+    expect((await purchases(s)).map((p) => [p.status, p.userId, p.creditsApplied])).toEqual([["needs_review", undefined, 0]]);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("no longer exists"));
+  });
+
+  // Value: protects=an event the backend can't apply, or any event while STRIPE_WEBHOOK_SECRET is unset, answers 500 so Stripe redelivers it;
+  // fails_when=the handler swallows an apply failure or a missing secret and answers 200 (Stripe stops retrying, the change is lost);
+  // why_new=only 200 and 400 answers were tested; seam=none; no_claim=that the event's stripeEvents record rolls back for the redelivery
+  test("an event it can't apply, or any event with no secret set, answers 500 so Stripe sends it again", async () => {
+    const s = await setup();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await deliver(s, "checkout.session.completed", session(s.meId));
+
+    const malformed = await deliver(s, "charge.refunded", { object: "charge", payment_intent: "pi_1", amount_refunded: PRICE });
+    expect(malformed.status).toBe(500);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("Failed to apply Stripe event"), expect.anything());
+    expect(await balance(s)).toBe(25);
+
+    delete process.env.STRIPE_WEBHOOK_SECRET;
+    expect((await deliver(s, "charge.refunded", refund(PRICE))).status).toBe(500);
+    expect(await balance(s)).toBe(25);
+  });
+
+  test("events it doesn't use are acknowledged", async () => {
+    const s = await setup();
+    expect((await deliver(s, "customer.created", { object: "customer" })).status).toBe(200);
+  });
+});
+
+describe("refunds and disputes", () => {
+  test("partial refunds take back the refunded share as they add up, and never more than the pack", async () => {
+    const s = await setup();
+    await deliver(s, "checkout.session.completed", session(s.meId));
+    await deliver(s, "charge.refunded", refund(100));
+    expect(await balance(s)).toBe(20);
+    await deliver(s, "charge.refunded", refund(300));
+    expect(await balance(s)).toBe(10);
+    // An older refund event arriving late (a lower running total) gives nothing back.
+    await deliver(s, "charge.refunded", refund(100));
+    expect(await balance(s)).toBe(10);
+    await deliver(s, "charge.refunded", refund(PRICE));
+    expect(await balance(s)).toBe(0);
+    expect((await purchases(s))[0].status).toBe("refunded");
+  });
+
+  test("a refund of credits already spent stops at a zero balance and logs the rest", async () => {
+    const s = await setup();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await deliver(s, "checkout.session.completed", session(s.meId));
+    await spendCredits(s, 20);
+    await deliver(s, "charge.refunded", refund(PRICE));
+    expect(await balance(s)).toBe(0);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("already spent"));
+  });
+
+  test("a refund that arrives before the payment leaves only the unrefunded share to grant", async () => {
+    const s = await setup();
+    await deliver(s, "charge.refunded", refund(100));
+    expect(await balance(s)).toBe(0);
+    await deliver(s, "checkout.session.completed", session(s.meId));
+    expect(await balance(s)).toBe(20);
+    expect(await purchases(s)).toHaveLength(1);
+  });
+
+  test("a full refund before the payment grants nothing", async () => {
+    const s = await setup();
+    await deliver(s, "charge.refunded", refund(PRICE));
+    await deliver(s, "checkout.session.completed", session(s.meId));
+    expect(await balance(s)).toBe(0);
+    expect((await purchases(s))[0].status).toBe("refunded");
+  });
+
+  test("a dispute takes the credits back, a won dispute gives them back, a lost one keeps them", async () => {
+    const s = await setup({ credits: 3 });
+    await deliver(s, "checkout.session.completed", session(s.meId));
+    expect(await balance(s)).toBe(28);
+    await deliver(s, "charge.dispute.created", dispute("needs_response"));
+    expect(await balance(s)).toBe(3);
+    expect((await purchases(s))[0].status).toBe("disputed");
+    await deliver(s, "charge.dispute.closed", dispute("won"));
+    expect(await balance(s)).toBe(28);
+    expect((await purchases(s))[0].status).toBe("paid");
+
+    const lost = await setup();
+    await deliver(lost, "checkout.session.completed", session(lost.meId));
+    await deliver(lost, "charge.dispute.created", dispute("needs_response"));
+    await deliver(lost, "charge.dispute.closed", dispute("lost"));
+    expect(await balance(lost)).toBe(0);
+  });
+
+  test("a won dispute gives back only what the dispute took", async () => {
+    const s = await setup();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await deliver(s, "checkout.session.completed", session(s.meId));
+    await spendCredits(s, 20);
+    await deliver(s, "charge.dispute.created", dispute("needs_response"));
+    expect(await balance(s)).toBe(0);
+    await deliver(s, "charge.dispute.closed", dispute("won"));
+    expect(await balance(s)).toBe(5);
+  });
+
+  test("a dispute before the payment holds the grant until it is won; a late created event can't reopen it", async () => {
+    const s = await setup();
+    await deliver(s, "charge.dispute.created", dispute("needs_response"));
+    await deliver(s, "checkout.session.completed", session(s.meId));
+    expect(await balance(s)).toBe(0);
+    await deliver(s, "charge.dispute.closed", dispute("won"));
+    expect(await balance(s)).toBe(25);
+    await deliver(s, "charge.dispute.created", dispute("needs_response"));
+    expect(await balance(s)).toBe(25);
+  });
+});
+
+describe("the return check", () => {
+  test("grants the pack when the webhook hasn't, and the webhook then changes nothing", async () => {
+    const s = await setup();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    fakeStripe.checkout.sessions.retrieve.mockResolvedValue(session(s.meId));
+    expect(await s.t.withIdentity(ME).action(api.core.credits.confirmCheckout, { sessionId: "cs_test_1" })).toBe("granted");
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("granted by the return check"));
+    await deliver(s, "checkout.session.completed", session(s.meId));
+    expect(await balance(s)).toBe(25);
+    expect(await s.t.withIdentity(ME).action(api.core.credits.confirmCheckout, { sessionId: "cs_test_1" })).toBe("already_applied");
+  });
+
+  test("someone else's session is not found, and nothing is granted", async () => {
+    const s = await setup();
+    const otherId = await s.t.run((ctx) => ctx.db.insert("users", { email: "other@example.com", clerkId: "other" }));
+    fakeStripe.checkout.sessions.retrieve.mockResolvedValue(session(otherId));
+    expect(await s.t.withIdentity(ME).action(api.core.credits.confirmCheckout, { sessionId: "cs_test_1" })).toBe("not_found");
+    expect(await purchases(s)).toEqual([]);
+  });
+
+  test("a session still unpaid a minute on is logged", async () => {
+    const s = await setup();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    fakeStripe.checkout.sessions.retrieve.mockResolvedValue(session(s.meId, { payment_status: "unpaid" }));
+    expect(await s.t.withIdentity(ME).action(api.core.credits.confirmCheckout, { sessionId: "cs_test_1", late: true })).toBe("unpaid");
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("still unpaid"));
+  });
+
+  test("the page sees its own purchase, and nobody else's", async () => {
+    const s = await setup();
+    await deliver(s, "checkout.session.completed", session(s.meId));
+    expect(await s.t.withIdentity(ME).query(api.core.creditPurchases.getMine, { sessionId: "cs_test_1" })).toEqual({ status: "paid", credits: 25 });
+    await s.t.run((ctx) => ctx.db.insert("users", { email: "other@example.com", clerkId: "other" }));
+    const other = { subject: "other", tokenIdentifier: "test|other", email: "other@example.com" };
+    expect(await s.t.withIdentity(other).query(api.core.creditPurchases.getMine, { sessionId: "cs_test_1" })).toBeNull();
+  });
+});
+
+describe("opening checkout", () => {
+  test("needs packs switched on and a price; otherwise says checkout couldn't open", async () => {
+    const s = await setup();
+    const off = await s.t.withIdentity(ME).action(api.core.credits.startCheckout, {}).catch((error: unknown) => error);
+    expect(convexErrorData(off)?.code).toBe(ERROR_CODES.CHECKOUT_UNAVAILABLE);
+
+    process.env.PACKS_ENABLED = "true";
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const noPrice = await s.t.withIdentity(ME).action(api.core.credits.startCheckout, {}).catch((error: unknown) => error);
+    expect(convexErrorData(noPrice)?.code).toBe(ERROR_CODES.CHECKOUT_UNAVAILABLE);
+    expect(fakeStripe.checkout.sessions.create).not.toHaveBeenCalled();
+  });
+
+  test("a signed-out visitor can't open one", async () => {
+    const s = await setup();
+    process.env.PACKS_ENABLED = "true";
+    process.env.STRIPE_PRICE_ID = "price_test";
+    await expect(s.t.action(api.core.credits.startCheckout, {})).rejects.toThrow(/Sign in/);
+    expect(fakeStripe.checkout.sessions.create).not.toHaveBeenCalled();
+  });
+
+  test("opens a Managed Payments checkout for one pack, tied to the buyer, back to the page", async () => {
+    const s = await setup();
+    process.env.PACKS_ENABLED = "true";
+    process.env.STRIPE_PRICE_ID = "price_test";
+    process.env.NEXT_PUBLIC_APP_URL = "https://breaktheiceberg.com";
+    fakeStripe.checkout.sessions.create.mockResolvedValue({ id: "cs_test_1", url: "https://checkout.stripe.com/c/pay/cs_test_1" });
+
+    const result = await s.t.withIdentity(ME).action(api.core.credits.startCheckout, { origin: "http://localhost:5173", returnPath: "/app?x=1" });
+    expect(result).toEqual({ url: "https://checkout.stripe.com/c/pay/cs_test_1" });
+    expect(fakeStripe.checkout.sessions.create).toHaveBeenCalledWith(expect.objectContaining({
+      mode: "payment",
+      line_items: [{ price: "price_test", quantity: 1 }],
+      client_reference_id: s.meId,
+      metadata: { userId: s.meId, packId: PACK_OFFER.id },
+      success_url: "http://localhost:5173/credits?session_id={CHECKOUT_SESSION_ID}",
+      cancel_url: "http://localhost:5173/app?x=1",
+      managed_payments: { enabled: true },
+    }));
+
+    // Another site's origin and an off-site path fall back to the app's own.
+    await s.t.withIdentity(ME).action(api.core.credits.startCheckout, { origin: "https://evil.example", returnPath: "//evil.example" });
+    expect(fakeStripe.checkout.sessions.create).toHaveBeenLastCalledWith(expect.objectContaining({
+      success_url: "https://breaktheiceberg.com/credits?session_id={CHECKOUT_SESSION_ID}",
+      cancel_url: "https://breaktheiceberg.com/",
+    }));
+  });
+
+  test("a Stripe failure reads as checkout couldn't open", async () => {
+    const s = await setup();
+    process.env.PACKS_ENABLED = "true";
+    process.env.STRIPE_PRICE_ID = "price_test";
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fakeStripe.checkout.sessions.create.mockRejectedValue(new Error("Managed Payments isn't enabled for this account"));
+    const failed = await s.t.withIdentity(ME).action(api.core.credits.startCheckout, {}).catch((error: unknown) => error);
+    expect(convexErrorData(failed)?.code).toBe(ERROR_CODES.CHECKOUT_UNAVAILABLE);
+  });
+});
+
+describe("deleting an account", () => {
+  test("removes its credits and ledger, and keeps its payments without the person", async () => {
+    const s = await setup();
+    await deliver(s, "checkout.session.completed", session(s.meId));
+    await s.t.mutation(internal.internal.userDeletion.deleteUserDataPage, { userId: s.meId });
+    const left = await s.t.run(async (ctx) => ({
+      usage: await ctx.db.query("userAiUsage").collect(),
+      ledger: await ctx.db.query("creditLedger").collect(),
+      purchases: await ctx.db.query("creditPurchases").collect(),
+    }));
+    expect(left.usage).toEqual([]);
+    expect(left.ledger).toEqual([]);
+    expect(left.purchases.map((p) => [p.status, p.userId, p.stripeSessionId])).toEqual([["paid", undefined, "cs_test_1"]]);
+  });
+});

@@ -1,16 +1,19 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery, MutationCtx, QueryCtx } from "../_generated/server";
-import { isWithinBudget } from "../lib/aiSpend";
+import {
+  PAID_SPEND_ALERT_USD,
+  isWithinBudget,
+  spendClassValidator,
+  type DailySpend,
+  type SpendClass,
+} from "../lib/aiSpend";
 
-const spendClassValidator = v.union(v.literal("user"), v.literal("system"));
-type SpendClass = "user" | "system";
-
-async function spentOn(ctx: QueryCtx, day: string): Promise<{ user: number; system: number }> {
+async function spentOn(ctx: QueryCtx, day: string): Promise<DailySpend> {
   const rows = await ctx.db
     .query("aiSpendDays")
     .withIndex("by_day_class", (q) => q.eq("day", day))
     .collect();
-  const spent = { user: 0, system: 0 };
+  const spent: DailySpend = { user: 0, system: 0, paid: 0 };
   for (const row of rows) spent[row.spendClass] += row.costUsd;
   return spent;
 }
@@ -31,13 +34,15 @@ async function addToLedger(
     .query("aiSpendDays")
     .withIndex("by_day_class", (q) => q.eq("day", day).eq("spendClass", spendClass))
     .unique();
+  const before = existing?.costUsd ?? 0;
+  const after = Math.max(0, toBillionths(before + deltaUsd));
   if (existing) {
-    await ctx.db.patch(existing._id, {
-      costUsd: Math.max(0, toBillionths(existing.costUsd + deltaUsd)),
-      calls: existing.calls + calls,
-    });
+    await ctx.db.patch(existing._id, { costUsd: after, calls: existing.calls + calls });
   } else {
-    await ctx.db.insert("aiSpendDays", { day, spendClass, costUsd: Math.max(0, toBillionths(deltaUsd)), calls });
+    await ctx.db.insert("aiSpendDays", { day, spendClass, costUsd: after, calls });
+  }
+  if (spendClass === "paid" && before < PAID_SPEND_ALERT_USD && after >= PAID_SPEND_ALERT_USD) {
+    console.error(`Paid AI spend reached $${PAID_SPEND_ALERT_USD} on ${day}; AI_DAILY_PAID_CAP_USD stops paid requests.`);
   }
 }
 
@@ -46,6 +51,7 @@ const budgetArgs = {
   day: v.string(),
   budgetUsd: v.number(),
   hardCapUsd: v.number(),
+  paidCapUsd: v.optional(v.number()),
 };
 
 /**

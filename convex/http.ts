@@ -21,6 +21,22 @@ http.route({
 	handler: usersWebhook,
 });
 
+// Stripe payments, refunds and disputes for credit packs. The signature is checked against
+// the raw body, so it is passed on untouched.
+export const stripeWebhook = httpAction(async (ctx, request): Promise<Response> => {
+	const signature = request.headers.get("stripe-signature");
+	if (!signature) return new Response("Missing signature", { status: 400 });
+	const payload = await request.text();
+	const status = await ctx.runAction(internal.internal.stripeWebhook.handle, { payload, signature });
+	return new Response(status === 200 ? "ok" : "error", { status });
+});
+
+http.route({
+	path: "/stripe-webhook",
+	method: "POST",
+	handler: stripeWebhook,
+});
+
 export const getQuestionForUserHttp = httpAction(async (ctx, request): Promise<Response> => {
 	const authHeader = request.headers.get("Authorization");
 	const expectedToken = process.env.N8N_WEBHOOK_SECRET;

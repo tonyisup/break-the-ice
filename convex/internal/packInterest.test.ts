@@ -43,12 +43,12 @@ test("the summary counts who is at the limit this cycle, who saw the offer and w
     const both = await ctx.db.insert("users", { email: "e@example.com", aiUsage: { count: 5, cycleStart: now } });
     await ctx.db.insert("userAiUsage", { userId: both, count: 1, cycleStart: now });
   });
-  await me.mutation(api.core.packInterest.record, { offer: "pack-50-usd-5", surface: "feed", step: "shown" });
-  await me.mutation(api.core.packInterest.record, { offer: "pack-50-usd-5", surface: "remix", step: "notify" });
-  await seen.mutation(api.core.packInterest.record, { offer: "pack-50-usd-5", surface: "remix", step: "shown" });
+  await me.mutation(api.core.packInterest.record, { offer: "pack-25-usd-5", surface: "feed", step: "shown" });
+  await me.mutation(api.core.packInterest.record, { offer: "pack-25-usd-5", surface: "remix", step: "notify" });
+  await seen.mutation(api.core.packInterest.record, { offer: "pack-25-usd-5", surface: "remix", step: "shown" });
 
   expect(await t.query(internal.internal.packInterest.summary, {})).toEqual({
-    offer: "pack-50-usd-5",
+    offer: "pack-25-usd-5",
     aiLimit: 5,
     peopleWithAiUse: 5,
     atLimitNow: 2,

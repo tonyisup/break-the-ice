@@ -58,7 +58,7 @@ type StepResult = { changed: number; more: boolean };
 type Step = (ctx: MutationCtx, userId: Id<"users">, budget: number) => Promise<StepResult>;
 
 function deleteAll(
-	table: "userQuestions" | "userStyles" | "userTones" | "userAiUsage" | "packInterest" | "user_embeddings",
+	table: "userQuestions" | "userStyles" | "userTones" | "userAiUsage" | "creditLedger" | "packInterest" | "user_embeddings",
 ): Step {
 	return async (ctx, userId, budget) => {
 		const rows = await ctx.db
@@ -75,6 +75,16 @@ const STEPS: Step[] = [
 	deleteAll("userStyles"),
 	deleteAll("userTones"),
 	deleteAll("userAiUsage"),
+	deleteAll("creditLedger"),
+	// A payment stays on record for refunds and accounts, without the person.
+	async (ctx, userId, budget) => {
+		const rows = await ctx.db
+			.query("creditPurchases")
+			.withIndex("by_userId", (q) => q.eq("userId", userId))
+			.take(budget);
+		for (const row of rows) await ctx.db.patch(row._id, { userId: undefined, updatedAt: Date.now() });
+		return { changed: rows.length, more: rows.length === budget };
+	},
 	deleteAll("packInterest"),
 	deleteAll("user_embeddings"),
 	async (ctx, userId, budget) => {

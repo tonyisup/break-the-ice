@@ -16,6 +16,8 @@ import { qualityCheckSnapshot } from "./lib/qualityCheck";
 import { generationProgressStage } from "./lib/generationProgress";
 import { rateLimitTables } from "convex-helpers/server/rateLimit";
 import { occasionCopyFields, occasionStatus } from "./lib/occasions";
+import { spendClassValidator } from "./lib/aiSpend";
+import { creditLedgerReason, creditPurchaseStatus } from "./lib/credits";
 
 const questionSource = v.union(
   v.literal("ai"),
@@ -245,10 +247,11 @@ export default defineSchema({
     .index("by_userId_requestKey", ["userId", "requestKey"])
     .index("by_updatedAt", ["updatedAt"]),
   // Daily AI spend (Los Angeles days) for the spend cap. "user" is anything a user
-  // can trigger; "system" is the daily email and admin tools.
+  // can trigger; "system" is the daily email and admin tools; "paid" is requests paid for
+  // with a bought credit, and their checks (lib/aiSpend.ts).
   aiSpendDays: defineTable({
     day: v.string(),
-    spendClass: v.union(v.literal("user"), v.literal("system")),
+    spendClass: spendClassValidator,
     costUsd: v.number(),
     calls: v.number(),
   }).index("by_day_class", ["day", "spendClass"]),
@@ -393,8 +396,54 @@ export default defineSchema({
     userId: v.id("users"),
     count: v.number(),
     cycleStart: v.number(),
+    // Bought AI credits left (lib/credits.ts). Missing means none.
+    credits: v.optional(v.number()),
   })
     .index("by_userId", ["userId"]),
+  // Every change to a person's credit balance, newest last (lib/aiUsage.ts).
+  creditLedger: defineTable({
+    userId: v.id("users"),
+    // Credits added (positive) or taken (negative), as applied: a balance never goes below 0.
+    delta: v.number(),
+    reason: creditLedgerReason,
+    purchaseId: v.optional(v.id("creditPurchases")),
+    createdAt: v.number(),
+  }).index("by_userId", ["userId"]),
+  // One row per Stripe Checkout payment for a pack (internal/credits.ts). Kept when the person's
+  // account is deleted, with userId cleared, as the record of the payment.
+  creditPurchases: defineTable({
+    userId: v.optional(v.id("users")),
+    // Missing only on a row a refund or dispute created before the payment arrived.
+    stripeSessionId: v.optional(v.string()),
+    stripePaymentIntentId: v.optional(v.string()),
+    packId: v.optional(v.string()),
+    status: creditPurchaseStatus,
+    // Credits the pack grants; 0 until the payment arrives, and on a row that needs review.
+    credits: v.number(),
+    // Credits this purchase has actually added to the balance so far, net of what refunds and
+    // disputes took back (less than asked when the person had already spent them).
+    creditsApplied: v.number(),
+    disputeStatus: v.optional(v.union(v.literal("open"), v.literal("won"), v.literal("lost"))),
+    // Cents, in `currency`: before tax, as charged, and refunded so far (Stripe's running total).
+    amountSubtotal: v.optional(v.number()),
+    amountCharged: v.optional(v.number()),
+    amountRefunded: v.optional(v.number()),
+    currency: v.optional(v.string()),
+    // Why a row needs review, for the owner.
+    note: v.optional(v.string()),
+    paidAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_stripeSessionId", ["stripeSessionId"])
+    .index("by_stripePaymentIntentId", ["stripePaymentIntentId"])
+    .index("by_userId", ["userId"]),
+  // Stripe webhook events already handled, so a redelivered event changes nothing.
+  stripeEvents: defineTable({
+    eventId: v.string(),
+    type: v.string(),
+    handledAt: v.number(),
+  }).index("by_eventId", ["eventId"]),
   // Who was shown, and who asked for, a paid pack of AI generations before one is on sale
   // (core/packInterest.ts). One row per person and offer.
   packInterest: defineTable({

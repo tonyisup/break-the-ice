@@ -15,7 +15,7 @@ import { findCanonicalUser } from "../lib/users";
 import { canReadQuestion, isQuestionPublic, isReadableByLink, isRetiredQuestion, withoutVerdict } from "../lib/questionAccess";
 import { resolveTaxonomySlug } from "../lib/taxonomyLookup";
 import { removeQuestionReferences } from "../lib/questionReferences";
-import { ensureAiRequestAllowed } from "../lib/aiRateLimit";
+import { aiAllowanceOf, ensureAiRequestAllowed } from "../lib/aiRateLimit";
 import { wasAiCallBilled } from "../lib/aiSpendGuard";
 import { requireQuestionText } from "../lib/questionText";
 import { normalizeQuestionTags } from "../lib/questionTags";
@@ -783,15 +783,16 @@ export const remixQuestionForUser = action({
 		if (!identity) {
 			throw new Error("You must be logged in to remix a question.");
 		}
-		// Before anything else, including the takeover check that skips the usage quota.
-		await ensureAiRequestAllowed(ctx);
-
 		// Same user lookup as getQuestionById below, so usage and visibility agree on who is asking.
-		const user: Doc<"users"> | null = await ctx.runQuery(api.core.users.getCurrentUser, {});
+		const user = await ctx.runQuery(api.core.users.getCurrentUser, {});
 
 		if (!user) {
 			throw new Error("User not found.");
 		}
+		// Before anything else that does work, including the takeover check that skips the usage
+		// quota. Knowing what the person has left lets a person with credits go on when the free
+		// budget is paused.
+		const { freePaused } = await ensureAiRequestAllowed(ctx, aiAllowanceOf(user));
 
 		// The public query applies this caller's visibility, so another user's private
 		// question reads as not found instead of being sent to the model.
@@ -811,13 +812,13 @@ export const remixQuestionForUser = action({
 		const takeoverTopics = await ctx.runQuery(api.core.topics.getActiveTakeoverTopics);
 		const isTakeover = takeoverTopics.some((t: { _id: Id<"topics"> }) => t._id === topicIdToUse);
 
-		let usageIncremented = false;
+		let source: "free" | "credit" | null = null;
 		try {
 			if (!isTakeover) {
-				await ctx.runMutation(internal.internal.users.checkAndIncrementAIUsage, {
+				source = await ctx.runMutation(internal.internal.users.checkAndIncrementAIUsage, {
 					userId: user._id,
+					freePaused,
 				});
-				usageIncremented = true;
 			}
 
 			const questionText = question.text ?? question.customText;
@@ -830,15 +831,18 @@ export const remixQuestionForUser = action({
 				styleId: args.styleId,
 				toneId: args.toneId,
 				topicId: args.topicId,
+				...(source === "credit" ? { spendClass: "paid" as const } : {}),
 			});
 
 			return remixText;
 		} catch (error) {
 			// Refund unless an answer was paid for. A call that timed out is refunded too: its
-			// reservation stays on the daily budget, but the person got nothing.
-			if (usageIncremented && !wasAiCallBilled(error)) {
+			// reservation stays on the daily budget, but the person got nothing. A bought credit
+			// is given back either way: someone who paid only spends one on a remix they get.
+			if (source === "credit" || (source && !wasAiCallBilled(error))) {
 				await ctx.runMutation(internal.internal.users.decrementAIUsage, {
 					userId: user._id,
+					source,
 				});
 			}
 			throw error;

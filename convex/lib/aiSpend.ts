@@ -9,15 +9,25 @@
 // people's own generation (the feed) can't outgrow the user budget that caps that
 // generation, but they do use room under the hard cap; the
 // checks that follow the daily email and the nightly pool are bounded by the hard cap
-// only. Both classes stop at the hard cap. Change either cap with the Convex env vars
-// below, no deploy needed.
+// only. Both classes stop at the hard cap.
+//
+// "paid" spend is a request paid for with a credit someone bought (lib/aiUsage.ts), and the
+// quality checks that follow it. It has its own daily cap, outside the hard cap, so free use
+// can't stop people who paid and paid use can't stop the daily email. Change any cap with the
+// Convex env vars below, no deploy needed.
 
+import { v } from "convex/values";
 import { getZonedCalendarDate } from "./timezone";
 
-export type SpendClass = "user" | "system";
+export const spendClassValidator = v.union(v.literal("user"), v.literal("system"), v.literal("paid"));
+export type SpendClass = typeof spendClassValidator.type;
+export type DailySpend = Record<SpendClass, number>;
 
 export const DEFAULT_DAILY_BUDGET_USD = 1;
 export const DEFAULT_DAILY_HARD_CAP_USD = 5;
+export const DEFAULT_DAILY_PAID_CAP_USD = 20;
+/** Paid spend past this in a day logs an error, so the owner hears of it before the cap stops paid requests. */
+export const PAID_SPEND_ALERT_USD = 10;
 // The least a call is set aside at. An unpriced call is charged everything set aside for it,
 // so it still counts.
 export const FALLBACK_COST_PER_CALL_USD = 0.02;
@@ -82,10 +92,13 @@ function readUsd(name: string, fallback: number): number {
   return fallback;
 }
 
-export function dailyCaps(): { budgetUsd: number; hardCapUsd: number } {
+export type DailyCaps = { budgetUsd: number; hardCapUsd: number; paidCapUsd?: number };
+
+export function dailyCaps(): Required<DailyCaps> {
   const caps = {
     budgetUsd: readUsd("AI_DAILY_BUDGET_USD", DEFAULT_DAILY_BUDGET_USD),
     hardCapUsd: readUsd("AI_DAILY_HARD_CAP_USD", DEFAULT_DAILY_HARD_CAP_USD),
+    paidCapUsd: readUsd("AI_DAILY_PAID_CAP_USD", DEFAULT_DAILY_PAID_CAP_USD),
   };
   if (caps.budgetUsd >= caps.hardCapUsd) {
     // User spend can then reach the hard cap and stop the daily email and admin tools too.
@@ -94,11 +107,17 @@ export function dailyCaps(): { budgetUsd: number; hardCapUsd: number } {
   return caps;
 }
 
+/**
+ * Whether a call of `spendClass` may run given the day's spend. Paid spend counts only against
+ * the paid cap (DEFAULT_DAILY_PAID_CAP_USD when none is given); user and system spend count
+ * only against the user budget and the hard cap.
+ */
 export function isWithinBudget(
   spendClass: SpendClass,
-  spent: { user: number; system: number },
-  caps: { budgetUsd: number; hardCapUsd: number },
+  spent: { user: number; system: number; paid?: number },
+  caps: DailyCaps,
 ): boolean {
+  if (spendClass === "paid") return (spent.paid ?? 0) < (caps.paidCapUsd ?? DEFAULT_DAILY_PAID_CAP_USD);
   if (spent.user + spent.system >= caps.hardCapUsd) return false;
   return spendClass === "system" || spent.user < caps.budgetUsd;
 }

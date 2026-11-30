@@ -8,6 +8,7 @@ import { createPopulateMissingEmbeddingsEmail, createPopulateMissingStyleEmbeddi
 import { runPersistedQuestionGeneration, runRemixQuestion } from "../lib/generationRunner";
 import { createProgressReporter } from "../lib/generationProgressReporter";
 import type { SpendClass } from "../lib/aiSpend";
+import type { AiUseSource } from "../lib/aiUsage";
 import { keptAiReservation, wasAiCallBilled } from "../lib/aiSpendGuard";
 import { normalizeSelectionSeed } from "../lib/random";
 
@@ -351,6 +352,8 @@ export const remixQuestionFull = internalAction({
 		styleId: v.optional(v.id("styles")),
 		toneId: v.optional(v.id("tones")),
 		topicId: v.optional(v.id("topics")),
+		// "paid" when the person spent a bought credit on this remix.
+		spendClass: v.optional(v.literal("paid")),
 	},
 	returns: v.string(),
 	handler: async (ctx, args): Promise<string> => {
@@ -395,6 +398,8 @@ export const generateAIQuestionForUser = internalAction({
 		seed: v.optional(v.number()),
 		// Refuse rather than use the person's last request (the feed asking ahead of the reader).
 		keepLastRequest: v.optional(v.boolean()),
+		// Today's free budget is spent: a person with credits spends one instead (lib/aiUsage.ts).
+		freeBudgetPaused: v.optional(v.boolean()),
 		// When the caller's own action began, for the run's latency record.
 		requestStartedAt: v.optional(v.number()),
 		// Set when a page is following this generation: the model call then streams its stages.
@@ -446,14 +451,14 @@ export const generateAIQuestionForUser = internalAction({
 		const recentlySeen = await ctx.runQuery(internal.internal.users.getRecentlySeenQuestions, { userId: user._id });
 		const blockedQuestions = await ctx.runQuery(internal.internal.users.getBlockedQuestions, { userId: user._id });
 
-		let usageIncremented = false;
+		let source: AiUseSource | null = null;
 		try {
 			if (!args.bypassAIUsage) {
-				await ctx.runMutation(internal.internal.users.checkAndIncrementAIUsage, {
+				source = await ctx.runMutation(internal.internal.users.checkAndIncrementAIUsage, {
 					userId: user._id,
 					keepLast: args.keepLastRequest,
+					freePaused: args.freeBudgetPaused,
 				});
-				usageIncremented = true;
 			}
 
 			// No "User likes questions similar to" context: it steered new questions toward
@@ -468,14 +473,25 @@ export const generateAIQuestionForUser = internalAction({
 				excludedQuestions: [...recentlySeen, ...blockedQuestions],
 				requestStartedAt,
 				onStage: progress?.stage,
+				...(source === "credit" ? { spendClass: "paid" as const } : {}),
 			});
-			return result.questions as (Doc<"questions"> | null)[];
+			const questions = result.questions as (Doc<"questions"> | null)[];
+			if (source === "credit" && !questions.some((question) => question)) {
+				// Someone who paid for a request and got no usable question gets the credit back.
+				// Cleared first, so a failure here can't give it back twice.
+				source = null;
+				await ctx.runMutation(internal.internal.users.decrementAIUsage, { userId: user._id, source: "credit" });
+			}
+			return questions;
 		} catch (error) {
-			// A call whose answer was paid for keeps its usage: otherwise a free
-			// account could get paid generations without spending quota.
-			if (usageIncremented && !wasAiCallBilled(error)) {
+			// A call whose answer was paid for keeps its free use: otherwise a free account could
+			// get paid generations without spending quota. A bought credit is given back either
+			// way: someone who paid only spends one on a request that brings back questions. Its
+			// cost still counts toward the paid cap.
+			if (source === "credit" || (source && !wasAiCallBilled(error))) {
 				await ctx.runMutation(internal.internal.users.decrementAIUsage, {
 					userId: user._id,
+					source,
 				});
 			}
 			throw error;

@@ -542,7 +542,7 @@ describe("RemixQuestionPanel pack offer", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Get \d+ more for \$\d+$/ }));
 
     expect(record).toHaveBeenCalledTimes(1);
-    expect(record).toHaveBeenCalledWith({ offer: "pack-50-usd-5", surface: "remix", step: "asked" });
+    expect(record).toHaveBeenCalledWith({ offer: "pack-25-usd-5", surface: "remix", step: "asked" });
     expect(screen.getByText(/aren't on sale yet, and\s+nothing was charged/)).toBeInTheDocument();
   });
 });

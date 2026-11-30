@@ -23,7 +23,7 @@ async function setUp() {
   return { t, userId, me: t.withIdentity(identity) };
 }
 
-const OFFER = "pack-50-usd-5";
+const OFFER = "pack-25-usd-5";
 const none = { shown: false, clicked: false, notify: false };
 
 test("each step is recorded once in one row per person, and never taken back", async () => {

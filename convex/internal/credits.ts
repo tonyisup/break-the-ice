@@ -1,0 +1,242 @@
+import { v } from "convex/values";
+import { internalMutation, type MutationCtx } from "../_generated/server";
+import type { Doc } from "../_generated/dataModel";
+import { changeCredits } from "../lib/aiUsage";
+import {
+  PACK_CURRENCY,
+  PACK_PRICE_CENTS,
+  refundedCredits,
+  type CreditLedgerReason,
+  type CreditPurchaseStatus,
+} from "../lib/credits";
+import { PACK_OFFER } from "../lib/packOffer";
+
+// Applies Stripe payments, refunds and disputes to credit balances. Both the webhook
+// (http.ts) and the check the /credits page makes on return (core/credits.ts) come through
+// here, so whichever arrives first grants the credits and the other changes nothing.
+//
+// Every change works the same way: update what is known about the purchase, work out what
+// it should now be worth to the person (purchaseWorth), and apply the difference.
+//
+//   checkout paid ─► amount, currency, pack and person check out? ─ no ─► needs_review, 0 credits
+//                                │ yes
+//                                ▼
+//   worth = credits − refunded share, or 0 while disputed (open or lost)
+//   refund, dispute, dispute won ─► same rule ─► balance += worth − applied so far
+
+type Purchase = Doc<"creditPurchases">;
+
+/** What a purchase should have added to the person's balance, given what is known of it. */
+export function purchaseWorth(purchase: Pick<Purchase, "paidAt" | "status" | "credits" | "amountRefunded" | "amountCharged" | "disputeStatus" | "userId">): number {
+  if (!purchase.paidAt || purchase.status === "needs_review" || !purchase.userId) return 0;
+  if (purchase.disputeStatus === "open" || purchase.disputeStatus === "lost") return 0;
+  const charged = purchase.amountCharged ?? 0;
+  return Math.max(0, purchase.credits - refundedCredits(purchase.credits, purchase.amountRefunded ?? 0, charged));
+}
+
+function statusOf(purchase: Pick<Purchase, "paidAt" | "status" | "credits" | "amountRefunded" | "amountCharged" | "disputeStatus">): CreditPurchaseStatus {
+  if (purchase.status === "needs_review") return "needs_review";
+  if (purchase.disputeStatus === "open" || purchase.disputeStatus === "lost") return "disputed";
+  const charged = purchase.amountCharged ?? 0;
+  if (charged > 0 && (purchase.amountRefunded ?? 0) >= charged) return "refunded";
+  return purchase.paidAt ? "paid" : "pending";
+}
+
+/**
+ * Brings the person's balance in line with what the purchase is now worth and saves the
+ * purchase. Taking back more than the person has left takes what is there and logs the rest.
+ */
+async function settle(ctx: MutationCtx, purchase: Purchase, reason: CreditLedgerReason): Promise<Purchase> {
+  const worth = purchaseWorth(purchase);
+  let applied = purchase.creditsApplied;
+  if (purchase.userId && worth !== applied) {
+    const wanted = worth - applied;
+    const changed = await changeCredits(ctx, purchase.userId, wanted, reason, purchase._id);
+    if (changed !== wanted) {
+      console.error(
+        `Credit purchase ${purchase._id}: wanted to change the balance by ${wanted} for ${reason}, changed it by ${changed}; the person had already spent the rest.`,
+      );
+    }
+    applied += changed;
+  }
+  const next = { ...purchase, creditsApplied: applied, status: statusOf(purchase), updatedAt: Date.now() };
+  const { _id, _creationTime, ...fields } = next;
+  await ctx.db.replace(_id, fields);
+  return next;
+}
+
+/** Records a webhook event, or says it was already handled. */
+async function firstDelivery(ctx: MutationCtx, eventId: string | undefined, type: string): Promise<boolean> {
+  if (!eventId) return true;
+  const seen = await ctx.db
+    .query("stripeEvents")
+    .withIndex("by_eventId", (q) => q.eq("eventId", eventId))
+    .unique();
+  if (seen) return false;
+  await ctx.db.insert("stripeEvents", { eventId, type, handledAt: Date.now() });
+  return true;
+}
+
+async function byPaymentIntent(ctx: MutationCtx, paymentIntentId: string): Promise<Purchase | null> {
+  return await ctx.db
+    .query("creditPurchases")
+    .withIndex("by_stripePaymentIntentId", (q) => q.eq("stripePaymentIntentId", paymentIntentId))
+    .first();
+}
+
+/** The purchase a charge event is about, made as a `pending` row if the payment hasn't arrived yet. */
+async function purchaseForCharge(ctx: MutationCtx, paymentIntentId: string): Promise<Purchase> {
+  const found = await byPaymentIntent(ctx, paymentIntentId);
+  if (found) return found;
+  const now = Date.now();
+  const id = await ctx.db.insert("creditPurchases", {
+    stripePaymentIntentId: paymentIntentId,
+    status: "pending",
+    credits: 0,
+    creditsApplied: 0,
+    createdAt: now,
+    updatedAt: now,
+  });
+  return (await ctx.db.get(id))!;
+}
+
+const sessionFields = v.object({
+  id: v.string(),
+  // Stripe's payment_status: "paid", "unpaid" or "no_payment_required".
+  paymentStatus: v.string(),
+  paymentIntentId: v.optional(v.string()),
+  // client_reference_id: the buyer's users id, set by startCheckout.
+  clientReferenceId: v.optional(v.string()),
+  packId: v.optional(v.string()),
+  amountSubtotal: v.optional(v.number()),
+  amountTotal: v.optional(v.number()),
+  currency: v.optional(v.string()),
+});
+
+const sessionOutcome = v.union(
+  v.literal("granted"),
+  v.literal("already_applied"),
+  v.literal("unpaid"),
+  v.literal("needs_review"),
+  v.literal("duplicate_event"),
+);
+
+/**
+ * Grants a pack for a paid Checkout Session: from checkout.session.completed or
+ * checkout.session.async_payment_succeeded (with the event id), or from the return check
+ * (without). An unpaid session changes nothing; Stripe sends async_payment_succeeded when it
+ * pays.
+ */
+export const applyCheckoutSession = internalMutation({
+  args: { eventId: v.optional(v.string()), eventType: v.optional(v.string()), session: sessionFields },
+  returns: sessionOutcome,
+  handler: async (ctx, { eventId, eventType, session }) => {
+    if (!(await firstDelivery(ctx, eventId, eventType ?? "checkout.session"))) return "duplicate_event";
+    if (session.paymentStatus !== "paid") return "unpaid";
+
+    const existing =
+      (await ctx.db
+        .query("creditPurchases")
+        .withIndex("by_stripeSessionId", (q) => q.eq("stripeSessionId", session.id))
+        .unique()) ?? (session.paymentIntentId ? await byPaymentIntent(ctx, session.paymentIntentId) : null);
+    if (existing?.paidAt) return "already_applied";
+
+    const userId = session.clientReferenceId ? ctx.db.normalizeId("users", session.clientReferenceId) : null;
+    const user = userId ? await ctx.db.get(userId) : null;
+    const problems: string[] = [];
+    if (!user) problems.push("the buyer's account no longer exists");
+    if (session.packId !== PACK_OFFER.id) problems.push(`pack ${session.packId ?? "(none)"} is not ${PACK_OFFER.id}`);
+    if (session.amountSubtotal !== PACK_PRICE_CENTS) problems.push(`subtotal ${session.amountSubtotal} is not ${PACK_PRICE_CENTS}`);
+    if (session.currency?.toLowerCase() !== PACK_CURRENCY) problems.push(`currency ${session.currency} is not ${PACK_CURRENCY}`);
+    if (problems.length) {
+      console.error(`Stripe session ${session.id} paid but granted no credits: ${problems.join("; ")}. Refund it or grant by hand.`);
+    }
+
+    const now = Date.now();
+    const fields = {
+      userId: user?._id,
+      stripeSessionId: session.id,
+      stripePaymentIntentId: session.paymentIntentId ?? existing?.stripePaymentIntentId,
+      packId: session.packId,
+      credits: problems.length ? 0 : PACK_OFFER.generations,
+      amountSubtotal: session.amountSubtotal,
+      // A charge event may already have said what was charged; otherwise the session's total.
+      amountCharged: existing?.amountCharged ?? session.amountTotal,
+      currency: session.currency,
+      note: problems.length ? problems.join("; ") : undefined,
+      paidAt: now,
+      updatedAt: now,
+    };
+    let purchase: Purchase;
+    if (existing) {
+      purchase = { ...existing, ...fields, status: problems.length ? "needs_review" : existing.status };
+    } else {
+      const id = await ctx.db.insert("creditPurchases", {
+        ...fields,
+        status: problems.length ? "needs_review" : "paid",
+        creditsApplied: 0,
+        createdAt: now,
+      });
+      purchase = (await ctx.db.get(id))!;
+    }
+    await settle(ctx, purchase, "purchase");
+    return problems.length ? "needs_review" : "granted";
+  },
+});
+
+const chargeOutcome = v.union(v.literal("applied"), v.literal("duplicate_event"));
+
+/**
+ * charge.refunded: takes back the refunded share of the pack's credits. Stripe's
+ * amount_refunded is the running total, so partial refunds add up and a repeat changes nothing.
+ * A refund that arrives before the payment is kept, so the payment then grants only what is
+ * left.
+ */
+export const applyChargeRefunded = internalMutation({
+  args: {
+    eventId: v.string(),
+    paymentIntentId: v.string(),
+    amountCharged: v.number(),
+    amountRefunded: v.number(),
+  },
+  returns: chargeOutcome,
+  handler: async (ctx, args) => {
+    if (!(await firstDelivery(ctx, args.eventId, "charge.refunded"))) return "duplicate_event";
+    const purchase = await purchaseForCharge(ctx, args.paymentIntentId);
+    await settle(
+      ctx,
+      {
+        ...purchase,
+        amountCharged: args.amountCharged,
+        // Events can arrive out of order: never lower the running total.
+        amountRefunded: Math.max(purchase.amountRefunded ?? 0, args.amountRefunded),
+      },
+      "refund",
+    );
+    return "applied";
+  },
+});
+
+/**
+ * charge.dispute.created and charge.dispute.closed: a dispute takes the pack's credits back
+ * while it is open and keeps them back if it is lost; a won dispute gives them back. A dispute
+ * that arrives before the payment is kept, so the payment then grants nothing until it is won.
+ */
+export const applyDispute = internalMutation({
+  args: {
+    eventId: v.string(),
+    paymentIntentId: v.string(),
+    // Stripe's dispute status: "won" and "lost" are final; anything else is still open.
+    disputeStatus: v.string(),
+  },
+  returns: chargeOutcome,
+  handler: async (ctx, args) => {
+    if (!(await firstDelivery(ctx, args.eventId, "charge.dispute"))) return "duplicate_event";
+    const purchase = await purchaseForCharge(ctx, args.paymentIntentId);
+    const outcome = args.disputeStatus === "won" ? "won" : args.disputeStatus === "lost" ? "lost" : "open";
+    // A late "created" event can't reopen a dispute that has already closed.
+    if (outcome === "open" && (purchase.disputeStatus === "won" || purchase.disputeStatus === "lost")) return "applied";
+    await settle(ctx, { ...purchase, disputeStatus: outcome }, outcome === "won" ? "dispute_won" : "dispute");
+    return "applied";
+  },
+});
