@@ -8,6 +8,8 @@ This document outlines the technology stack used in the "Ice Breaker" project.
 
 *   **Authentication**: User authentication is handled by [Clerk](https://clerk.com/).
 
+*   **Payments**: AI credit packs are sold through [Stripe](https://stripe.com/) Checkout, with Stripe Managed Payments as merchant of record (`convex/core/credits.ts`).
+
 *   **Styling**: The application is styled using [Tailwind CSS](https://tailwindcss.com/).
 
 *   **Animation**: UI animations are implemented with [Framer Motion](https://www.framer.com/motion/).

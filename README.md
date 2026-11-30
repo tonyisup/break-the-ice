@@ -139,8 +139,9 @@ says nothing is on sale. On sale, it opens Stripe Checkout with Stripe Managed P
 merchant of record ([`convex/core/credits.ts`](./convex/core/credits.ts)). One credit pays for
 one AI request (a feed batch or a remix) once the free allowance is used up, or while the free
 budget below is paused; credits never expire. The balance is `credits` on the person's
-`userAiUsage` row, and every change is in `creditLedger`. A paid request that fails without
-being billed, or brings back no usable question, gives its credit back.
+`userAiUsage` row, and every change is in `creditLedger`. A paid request that fails (billed or
+not) or brings back no usable question gives its credit back; its cost still counts toward the
+paid cap.
 
 Stripe setup, in the Convex environment: `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID` (a flat $5 USD
 price for one pack, with an eligible Managed Payments tax code on its product) and
@@ -256,6 +257,7 @@ runs, the occasion pages return 404.
 *   **Frontend**: [React](https://react.dev/), [Vite](https://vitejs.dev/), [TypeScript](https://www.typescriptlang.org/)
 *   **Backend & Database**: [Convex](https://convex.dev/)
 *   **Authentication**: [Clerk](https://clerk.com/)
+*   **Payments**: [Stripe](https://stripe.com/) Checkout for AI credit packs, with Stripe Managed Payments as merchant of record
 *   **Styling**: [Tailwind CSS](https://tailwindcss.com/)
 *   **Animation**: [Framer Motion](https://www.framer.com/motion/)
 *   **Testing**: [Vitest](https://vitest.dev/)
