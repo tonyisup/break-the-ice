@@ -100,6 +100,68 @@
 **Priority:** P3
 **Depends on:** None
 
+## Credit packs
+
+### Launch credit packs
+
+**What:** Before setting `PACKS_ENABLED=true` (Convex) and `VITE_PACKS_ENABLED=true` (frontend): get Stripe's approval for Managed Payments with an eligible tax code on the pack's product; set `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID` and `STRIPE_WEBHOOK_SECRET` in Convex; register the webhook at `https://<deployment>.convex.site/stripe-webhook` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`, `charge.dispute.created` and `charge.dispute.closed`; buy a pack end to end in Stripe test mode; set `MAX_FREE_AIGEN=20` and `AI_DAILY_PAID_CAP_USD=20` on prod; deploy Convex before the frontend; make one live purchase and refund and check the `creditPurchases` and `creditLedger` rows; then turn the flags on. If Stripe refuses Managed Payments, stop and decide before launch.
+
+**Why:** v0.14.0.0 ships the code switched off. None of these steps can happen before the code is deployed, and selling without them would mean no tax handling, no webhook, or wrong free limits.
+
+**Context:** Deferred from plan: ~/.gstack/projects/tonyisup-break-the-ice/t3-stripe-ai-pack-payments-eng-review-20261129-122524.md (T6, D3). README.md "Stripe setup" lists the env values. The price is flat: $5 for one pack.
+
+**Effort:** M
+**Priority:** P1
+**Depends on:** Stripe Managed Payments approval
+
+### Add a refund line to the Terms page
+
+**What:** Say in `src/app/terms/page.tsx` how credit-pack refunds work (window, unused credits only or not, how to ask).
+
+**Why:** Buyers should have a stated policy, and it gives the owner something to point to in a dispute. It is the owner's policy call, so it was not written for them.
+
+**Context:** Deferred from plan: ~/.gstack/projects/tonyisup-break-the-ice/t3-stripe-ai-pack-payments-eng-review-20261129-122524.md (Interface: "terms refund line"). Stripe is merchant of record, so check its Managed Payments terms first.
+
+**Effort:** S
+**Priority:** P1
+**Depends on:** Owner's refund policy
+
+### Say the right thing on /credits for a lost dispute or a refund that took nothing back
+
+**What:** The "on hold" text says credits are paused until the dispute is settled, which is wrong once it is lost; the "refunded" text says credits were taken back, which is wrong for a purchase saved for review or one whose credits were already spent.
+
+**Why:** A buyer reading the page after the fact gets a sentence that isn't true.
+
+**Context:** `src/app/credits/page.tsx`; `core/creditPurchases:getMine` would need to return `disputeStatus` or `creditsApplied`. Found in the v0.14.0.0 ship review (noted below the blocking floor).
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### Rate-limit opening checkout and the return check
+
+**What:** Give `core/credits:startCheckout` and `core/credits:confirmCheckout` a per-person limit with the existing convex-helpers rate limiter.
+
+**Why:** Each call makes a Stripe API request, so a signed-in script could use up the account's Stripe rate limit.
+
+**Context:** `convex/lib/aiRateLimit.ts` has the limiter. Found in the v0.14.0.0 ship review; skipped by the owner as a note.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### Ignore refunds and disputes for charges that aren't packs
+
+**What:** `purchaseForCharge` in `convex/internal/credits.ts` makes a `pending` purchase row for any refunded or disputed charge, also ones that aren't pack sales.
+
+**Why:** Only matters once the Stripe account sells anything else; the rows would pile up.
+
+**Context:** Charges don't carry the payment intent's metadata, so the check needs the payment intent or the session. Found in the v0.14.0.0 ship review; skipped by the owner as a note.
+
+**Effort:** S
+**Priority:** P4
+**Depends on:** Selling anything else through Stripe
+
 ## AI usage
 
 ### Close a remaining AI usage accounting gap

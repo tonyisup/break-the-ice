@@ -2,6 +2,22 @@
 
 All notable changes to Break the Ice are recorded here.
 
+## [0.14.0.0] - 2026-11-30
+
+### Added
+- People who use up their free AI generations can buy a pack of 25 more for $5. "Get 25 more for $5" on the feed's limit card and in the Remix panel opens Stripe Checkout, with Stripe as merchant of record handling sales tax. A signed-out visitor is asked to sign in first. Bought credits never expire and are used only once the month's free generations run out, or while free AI is paused for the day.
+- A /credits page that people come back to after paying. It shows the credits arriving, says when the payment is still on its way, and says when a purchase was refunded or is on hold.
+- The header, Settings and the Remix panel show how many credits are left. The feed keeps reading ahead while credits remain.
+- Paid requests, and the quality checks of the questions they make, have their own daily spend cap (`AI_DAILY_PAID_CAP_USD`, $20 by default). Free use can't use it up, and it doesn't count toward the free budget or the hard cap. Paid spend passing $10 in a day logs an error.
+- A paid request that fails or brings back no usable question gives its credit back.
+- Refunds take back the refunded share of a pack, and a dispute holds its credits until it is won. A purchase whose amount, currency or pack doesn't match is saved for review with no credits; `npx convex run internal/credits:grantPurchase '{"purchaseId":"<id>"}'` grants it once checked.
+
+### Changed
+- A pack is now 25 AI generations for $5, down from the 50 offered while packs weren't on sale.
+- The privacy page names Stripe as merchant of record for credit packs.
+
+**Off until launch:** packs stay off until `PACKS_ENABLED=true` is set in Convex and `VITE_PACKS_ENABLED=true` in the frontend. Until then the button records interest as before. Before turning them on: Stripe approves Managed Payments with an eligible tax code on the product; set `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID` and `STRIPE_WEBHOOK_SECRET`; register the webhook at `/stripe-webhook`; set `MAX_FREE_AIGEN=20` and `AI_DAILY_PAID_CAP_USD=20`; deploy Convex before the frontend; and make one live purchase and refund.
+
 ## [0.13.0.0] - 2026-11-29
 
 ### Added
