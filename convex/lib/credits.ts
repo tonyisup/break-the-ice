@@ -37,6 +37,10 @@ export const creditPurchaseStatus = v.union(
 );
 export type CreditPurchaseStatus = typeof creditPurchaseStatus.type;
 
+/** Where one dispute on a purchase stands, and what all of them come to together. */
+export const disputeOutcomeValidator = v.union(v.literal("open"), v.literal("won"), v.literal("lost"));
+export type DisputeOutcome = typeof disputeOutcomeValidator.type;
+
 /** What Stripe should have charged before tax for PACK_OFFER, in cents. */
 export const PACK_PRICE_CENTS = Math.round(PACK_OFFER.priceUsd * 100);
 export const PACK_CURRENCY = "usd";

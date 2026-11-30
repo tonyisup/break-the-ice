@@ -75,7 +75,7 @@ async function deliver(s: S, type: string, object: object, { id = `evt_${++event
   return { status: response.status, id };
 }
 const refund = (amountRefunded: number, amount = PRICE) => ({ object: "charge", payment_intent: "pi_1", amount, amount_refunded: amountRefunded });
-const dispute = (status: string) => ({ object: "dispute", payment_intent: "pi_1", status });
+const dispute = (status: string, id = "dp_1") => ({ id, object: "dispute", payment_intent: "pi_1", status });
 
 async function balance(s: S) {
   const row = await s.t.run((ctx) => ctx.db.query("userAiUsage").withIndex("by_userId", (q) => q.eq("userId", s.meId)).unique());
@@ -459,5 +459,33 @@ describe("review fixes", () => {
     await deliver(s, "checkout.session.completed", session(s.meId, { currency: "eur" }));
     await deliver(s, "charge.refunded", refund(PRICE));
     expect((await purchases(s)).map((p) => [p.status, p.creditsApplied])).toEqual([["refunded", 0]]);
+  });
+});
+
+// Value: protects=one dispute closing in the merchant's favour never restores credits another dispute on the same payment took;
+// fails_when=dispute outcomes are kept per payment instead of per dispute; why_new=Codex outside voice blocker (v1/outside-voice#1);
+// seam=none; no_claim=Stripe's own sequencing of inquiries and chargebacks (events signed locally)
+describe("several disputes on one payment", () => {
+  test("an inquiry closing in the merchant's favour doesn't undo a lost chargeback", async () => {
+    const s = await setup();
+    await deliver(s, "checkout.session.completed", session(s.meId));
+    await deliver(s, "charge.dispute.created", dispute("needs_response", "dp_chargeback"));
+    await deliver(s, "charge.dispute.closed", dispute("lost", "dp_chargeback"));
+    await deliver(s, "charge.dispute.created", dispute("warning_needs_response", "dp_inquiry"));
+    await deliver(s, "charge.dispute.closed", dispute("warning_closed", "dp_inquiry"));
+    expect(await balance(s)).toBe(0);
+    expect((await purchases(s))[0].status).toBe("disputed");
+  });
+
+  test("a chargeback opened after an inquiry closed takes the credits back, and winning both restores them", async () => {
+    const s = await setup();
+    await deliver(s, "checkout.session.completed", session(s.meId));
+    await deliver(s, "charge.dispute.created", dispute("warning_needs_response", "dp_inquiry"));
+    await deliver(s, "charge.dispute.closed", dispute("warning_closed", "dp_inquiry"));
+    expect(await balance(s)).toBe(25);
+    await deliver(s, "charge.dispute.created", dispute("needs_response", "dp_chargeback"));
+    expect(await balance(s)).toBe(0);
+    await deliver(s, "charge.dispute.closed", dispute("won", "dp_chargeback"));
+    expect(await balance(s)).toBe(25);
   });
 });

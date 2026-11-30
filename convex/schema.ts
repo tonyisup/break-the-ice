@@ -17,7 +17,7 @@ import { generationProgressStage } from "./lib/generationProgress";
 import { rateLimitTables } from "convex-helpers/server/rateLimit";
 import { occasionCopyFields, occasionStatus } from "./lib/occasions";
 import { spendClassValidator } from "./lib/aiSpend";
-import { creditLedgerReason, creditPurchaseStatus } from "./lib/credits";
+import { creditLedgerReason, creditPurchaseStatus, disputeOutcomeValidator } from "./lib/credits";
 
 const questionSource = v.union(
   v.literal("ai"),
@@ -426,7 +426,10 @@ export default defineSchema({
     // Credits a refund or dispute couldn't take back because they were already spent: waived,
     // so a later event never takes them from credits bought since.
     creditsWaived: v.optional(v.number()),
-    disputeStatus: v.optional(v.union(v.literal("open"), v.literal("won"), v.literal("lost"))),
+    // Every Stripe dispute on the payment (a buyer can open an inquiry and later a chargeback),
+    // and what they come to together: lost if any is lost, open if any is still open, else won.
+    disputes: v.optional(v.array(v.object({ id: v.string(), outcome: disputeOutcomeValidator }))),
+    disputeStatus: v.optional(disputeOutcomeValidator),
     // Cents. amountSubtotal is before tax in `currency`, the price's own currency, also when the
     // buyer was shown another one; amountCharged and amountRefunded (Stripe's running total) are
     // in the currency the buyer paid in.

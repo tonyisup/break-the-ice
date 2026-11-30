@@ -58,6 +58,7 @@ export const handle = internalAction({
           await ctx.runMutation(internal.internal.credits.applyDispute, {
             eventId: event.id,
             paymentIntentId,
+            disputeId: dispute.id,
             disputeStatus: dispute.status,
           });
           break;

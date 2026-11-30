@@ -7,6 +7,7 @@ import {
   PACK_PRICE_CENTS,
   creditPurchaseStatus as creditPurchaseStatusValidator,
   refundedCredits,
+  type DisputeOutcome,
   type CreditLedgerReason,
   type CreditPurchaseStatus,
 } from "../lib/credits";
@@ -241,22 +242,36 @@ export const applyChargeRefunded = internalMutation({
  * dispute ("prevented"): all three give the credits back. "lost" keeps them taken. Anything
  * else, an inquiry or an appeal included, is still open and holds them.
  */
-export function disputeOutcome(status: string): "open" | "won" | "lost" {
+export function disputeOutcome(status: string): DisputeOutcome {
   if (status === "won" || status === "warning_closed" || status === "prevented") return "won";
   if (status === "lost") return "lost";
   return "open";
 }
 
 /**
+ * What all of a payment's disputes come to: lost if any was lost, open if any is still open,
+ * else won. A buyer can open an inquiry and then a separate chargeback, so one dispute closing in
+ * the merchant's favour never outweighs another.
+ */
+function combinedOutcome(disputes: { outcome: DisputeOutcome }[]): DisputeOutcome | undefined {
+  if (disputes.length === 0) return undefined;
+  if (disputes.some((d) => d.outcome === "lost")) return "lost";
+  if (disputes.some((d) => d.outcome === "open")) return "open";
+  return "won";
+}
+
+/**
  * charge.dispute.created and charge.dispute.closed: a dispute takes the pack's credits back
  * while it is open and keeps them back if it is lost; one the merchant keeps the money on gives
- * them back (disputeOutcome). A dispute that arrives before the payment is kept, so the payment
- * then grants nothing until it is won.
+ * them back (disputeOutcome), once no other dispute on the payment is open or lost. A dispute
+ * that arrives before the payment is kept, so the payment then grants nothing until it is won.
  */
 export const applyDispute = internalMutation({
   args: {
     eventId: v.string(),
     paymentIntentId: v.string(),
+    // Stripe's dispute id: each dispute on a payment is tracked on its own.
+    disputeId: v.string(),
     // Stripe's dispute status, read by disputeOutcome.
     disputeStatus: v.string(),
   },
@@ -265,9 +280,17 @@ export const applyDispute = internalMutation({
     if (!(await firstDelivery(ctx, args.eventId, "charge.dispute"))) return "duplicate_event";
     const purchase = await purchaseForCharge(ctx, args.paymentIntentId);
     const outcome = disputeOutcome(args.disputeStatus);
-    // A late "created" event can't reopen a dispute that has already closed.
-    if (outcome === "open" && (purchase.disputeStatus === "won" || purchase.disputeStatus === "lost")) return "applied";
-    await settle(ctx, { ...purchase, disputeStatus: outcome }, outcome === "won" ? "dispute_won" : "dispute");
+    const disputes = [...(purchase.disputes ?? [])];
+    const known = disputes.findIndex((d) => d.id === args.disputeId);
+    if (known >= 0) {
+      // A late "created" event can't reopen a dispute that has already closed.
+      if (outcome === "open" && disputes[known].outcome !== "open") return "applied";
+      disputes[known] = { id: args.disputeId, outcome };
+    } else {
+      disputes.push({ id: args.disputeId, outcome });
+    }
+    const disputeStatus = combinedOutcome(disputes);
+    await settle(ctx, { ...purchase, disputes, disputeStatus }, disputeStatus === "won" ? "dispute_won" : "dispute");
     return "applied";
   },
 });
