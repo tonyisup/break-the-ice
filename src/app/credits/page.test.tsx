@@ -69,6 +69,18 @@ it("says a payment that granted nothing is being checked", () => {
   expect(screen.getByRole("heading", { name: "We're checking this payment" })).toBeInTheDocument();
 });
 
+// Value: protects=a refunded or disputed purchase says so instead of the review message; fails_when=those statuses fall through to the review text;
+// why_new=pass 1 review finding; seam=none; no_claim=the statuses themselves (convex/credits.test.ts covers them)
+it.each([
+  ["refunded", "This purchase was refunded"],
+  ["disputed", "This purchase is on hold"],
+])("says a %s purchase is %s, not under review", (status, heading) => {
+  purchase = { status, credits: 25 };
+  renderAt("/credits?session_id=cs_test_1");
+  expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument();
+  expect(screen.queryByText(/weren't added automatically/)).toBeNull();
+});
+
 it("asks a signed-out visitor to sign in, and checks nothing", async () => {
   isSignedIn = false;
   renderAt("/credits?session_id=cs_test_1");

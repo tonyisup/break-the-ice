@@ -378,3 +378,86 @@ describe("deleting an account", () => {
     expect(left.purchases.map((p) => [p.status, p.userId, p.stripeSessionId])).toEqual([["paid", undefined, "cs_test_1"]]);
   });
 });
+
+// Value: protects=buyers get credits back when the merchant keeps the money, pay in any currency, and never lose a newer pack to an old shortfall;
+// fails_when=dispute statuses fall back to "open", the pack check reads the shown currency, or settle re-takes a waived shortfall;
+// why_new=pass 1 review findings (specialist-batched#1, #2, red-team#1, #2); seam=none; no_claim=live Stripe events (signed locally, Stripe API mocked)
+describe("review fixes", () => {
+  test.each(["warning_closed", "prevented"])("an inquiry or dispute closed as %s gives the credits back", async (status) => {
+    const s = await setup();
+    await deliver(s, "checkout.session.completed", session(s.meId));
+    await deliver(s, "charge.dispute.created", dispute("warning_needs_response"));
+    expect(await balance(s)).toBe(0);
+    await deliver(s, "charge.dispute.closed", dispute(status));
+    expect(await balance(s)).toBe(25);
+    expect((await purchases(s))[0].status).toBe("paid");
+  });
+
+  test("a checkout shown in the buyer's own currency is checked in the price's currency", async () => {
+    const s = await setup();
+    await deliver(
+      s,
+      "checkout.session.completed",
+      session(s.meId, {
+        currency: "eur",
+        amount_subtotal: 465,
+        amount_total: 553,
+        currency_conversion: { source_currency: "usd", amount_subtotal: PRICE, amount_total: 595, fx_rate: "0.93" },
+      } as unknown as Partial<Stripe.Checkout.Session>),
+    );
+    expect(await balance(s)).toBe(25);
+    // Refunds come in the currency the buyer paid in, and take back their share of it.
+    await deliver(s, "charge.refunded", refund(553, 553));
+    expect(await balance(s)).toBe(0);
+  });
+
+  test("a shortfall from credits already spent is waived, never taken from a pack bought later", async () => {
+    const s = await setup();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await deliver(s, "checkout.session.completed", session(s.meId));
+    await spendCredits(s, 25);
+    await deliver(s, "charge.dispute.created", dispute("needs_response"));
+    // A second pack, bought while the first is disputed.
+    await deliver(s, "checkout.session.completed", session(s.meId, { id: "cs_test_2", payment_intent: "pi_2" }));
+    expect(await balance(s)).toBe(25);
+    await deliver(s, "charge.dispute.closed", dispute("lost"));
+    expect(await balance(s)).toBe(25);
+  });
+
+  test("a won dispute after a waived shortfall gives back only what was taken", async () => {
+    const s = await setup();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await deliver(s, "checkout.session.completed", session(s.meId));
+    await spendCredits(s, 20);
+    await deliver(s, "charge.dispute.created", dispute("needs_response"));
+    expect(await balance(s)).toBe(0);
+    await deliver(s, "charge.dispute.closed", dispute("won"));
+    expect(await balance(s)).toBe(5);
+  });
+
+  test("the owner can grant a purchase saved for review, through the ledger, and a full refund reads as refunded", async () => {
+    const s = await setup();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await deliver(s, "checkout.session.completed", session(s.meId, { amount_subtotal: 400 }));
+    const [review] = await purchases(s);
+    expect(review.status).toBe("needs_review");
+
+    expect(await s.t.mutation(internal.internal.credits.grantPurchase, { purchaseId: review._id })).toEqual({ credits: 25, status: "paid" });
+    expect(await balance(s)).toBe(25);
+    const ledger = await s.t.run((ctx) => ctx.db.query("creditLedger").collect());
+    expect(ledger.map((row) => [row.reason, row.delta])).toEqual([["admin_grant", 25]]);
+    await expect(s.t.mutation(internal.internal.credits.grantPurchase, { purchaseId: review._id })).rejects.toThrow(/not needs_review/);
+
+    await deliver(s, "charge.refunded", refund(PRICE));
+    expect(await balance(s)).toBe(0);
+    expect((await purchases(s))[0].status).toBe("refunded");
+  });
+
+  test("a review purchase refunded in full reads as refunded", async () => {
+    const s = await setup();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await deliver(s, "checkout.session.completed", session(s.meId, { currency: "eur" }));
+    await deliver(s, "charge.refunded", refund(PRICE));
+    expect((await purchases(s)).map((p) => [p.status, p.creditsApplied])).toEqual([["refunded", 0]]);
+  });
+});

@@ -67,6 +67,16 @@ export default function CreditsPage() {
     eyebrow = "Payment received";
     title = `${purchase.credits} credits added`;
     body = `${balance} They're used once this cycle's free AI generations run out, and they don't expire. Stripe has emailed your receipt.`;
+  } else if (purchase?.status === "refunded") {
+    icon = <CheckCircle2 className="size-8" aria-hidden="true" />;
+    eyebrow = "Refunded";
+    title = "This purchase was refunded";
+    body = `Its credits were taken back. ${balance}`;
+  } else if (purchase?.status === "disputed") {
+    icon = <Clock className="size-8" aria-hidden="true" />;
+    eyebrow = "On hold";
+    title = "This purchase is on hold";
+    body = `The payment is disputed with the bank, so its credits are paused until that's settled. ${balance}`;
   } else if (purchase && purchase.status !== "pending") {
     icon = <Clock className="size-8" aria-hidden="true" />;
     eyebrow = "Payment received";

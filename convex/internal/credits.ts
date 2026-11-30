@@ -5,6 +5,7 @@ import { changeCredits } from "../lib/aiUsage";
 import {
   PACK_CURRENCY,
   PACK_PRICE_CENTS,
+  creditPurchaseStatus as creditPurchaseStatusValidator,
   refundedCredits,
   type CreditLedgerReason,
   type CreditPurchaseStatus,
@@ -35,31 +36,48 @@ export function purchaseWorth(purchase: Pick<Purchase, "paidAt" | "status" | "cr
 }
 
 function statusOf(purchase: Pick<Purchase, "paidAt" | "status" | "credits" | "amountRefunded" | "amountCharged" | "disputeStatus">): CreditPurchaseStatus {
+  const charged = purchase.amountCharged ?? 0;
+  // A payment refunded in full is settled, also one that was waiting for review.
+  if (charged > 0 && (purchase.amountRefunded ?? 0) >= charged) return "refunded";
   if (purchase.status === "needs_review") return "needs_review";
   if (purchase.disputeStatus === "open" || purchase.disputeStatus === "lost") return "disputed";
-  const charged = purchase.amountCharged ?? 0;
-  if (charged > 0 && (purchase.amountRefunded ?? 0) >= charged) return "refunded";
   return purchase.paidAt ? "paid" : "pending";
 }
 
 /**
  * Brings the person's balance in line with what the purchase is now worth and saves the
- * purchase. Taking back more than the person has left takes what is there and logs the rest.
+ * purchase. Taking back more than the person has left takes what is there, logs the rest and
+ * waives it (creditsWaived), so a later event on this purchase never takes it from credits
+ * bought since. Giving credits back first cancels what was waived: only what was actually
+ * taken comes back.
  */
 async function settle(ctx: MutationCtx, purchase: Purchase, reason: CreditLedgerReason): Promise<Purchase> {
   const worth = purchaseWorth(purchase);
   let applied = purchase.creditsApplied;
-  if (purchase.userId && worth !== applied) {
-    const wanted = worth - applied;
+  let waived = purchase.creditsWaived ?? 0;
+  let wanted = worth - (applied - waived);
+  if (wanted > 0 && waived > 0) {
+    const unwaived = Math.min(waived, wanted);
+    waived -= unwaived;
+    wanted -= unwaived;
+  }
+  if (purchase.userId && wanted !== 0) {
     const changed = await changeCredits(ctx, purchase.userId, wanted, reason, purchase._id);
     if (changed !== wanted) {
       console.error(
-        `Credit purchase ${purchase._id}: wanted to change the balance by ${wanted} for ${reason}, changed it by ${changed}; the person had already spent the rest.`,
+        `Credit purchase ${purchase._id}: wanted to change the balance by ${wanted} for ${reason}, changed it by ${changed}; the person had already spent the rest, which is waived.`,
       );
+      waived += changed - wanted;
     }
     applied += changed;
   }
-  const next = { ...purchase, creditsApplied: applied, status: statusOf(purchase), updatedAt: Date.now() };
+  const next = {
+    ...purchase,
+    creditsApplied: applied,
+    ...(waived > 0 || purchase.creditsWaived !== undefined ? { creditsWaived: waived } : {}),
+    status: statusOf(purchase),
+    updatedAt: Date.now(),
+  };
   const { _id, _creationTime, ...fields } = next;
   await ctx.db.replace(_id, fields);
   return next;
@@ -218,25 +236,68 @@ export const applyChargeRefunded = internalMutation({
 });
 
 /**
+ * What a Stripe dispute status means for the pack's credits. The merchant keeps the money on
+ * "won", on an inquiry closed without a chargeback ("warning_closed") and on a prevented
+ * dispute ("prevented"): all three give the credits back. "lost" keeps them taken. Anything
+ * else, an inquiry or an appeal included, is still open and holds them.
+ */
+export function disputeOutcome(status: string): "open" | "won" | "lost" {
+  if (status === "won" || status === "warning_closed" || status === "prevented") return "won";
+  if (status === "lost") return "lost";
+  return "open";
+}
+
+/**
  * charge.dispute.created and charge.dispute.closed: a dispute takes the pack's credits back
- * while it is open and keeps them back if it is lost; a won dispute gives them back. A dispute
- * that arrives before the payment is kept, so the payment then grants nothing until it is won.
+ * while it is open and keeps them back if it is lost; one the merchant keeps the money on gives
+ * them back (disputeOutcome). A dispute that arrives before the payment is kept, so the payment
+ * then grants nothing until it is won.
  */
 export const applyDispute = internalMutation({
   args: {
     eventId: v.string(),
     paymentIntentId: v.string(),
-    // Stripe's dispute status: "won" and "lost" are final; anything else is still open.
+    // Stripe's dispute status, read by disputeOutcome.
     disputeStatus: v.string(),
   },
   returns: chargeOutcome,
   handler: async (ctx, args) => {
     if (!(await firstDelivery(ctx, args.eventId, "charge.dispute"))) return "duplicate_event";
     const purchase = await purchaseForCharge(ctx, args.paymentIntentId);
-    const outcome = args.disputeStatus === "won" ? "won" : args.disputeStatus === "lost" ? "lost" : "open";
+    const outcome = disputeOutcome(args.disputeStatus);
     // A late "created" event can't reopen a dispute that has already closed.
     if (outcome === "open" && (purchase.disputeStatus === "won" || purchase.disputeStatus === "lost")) return "applied";
     await settle(ctx, { ...purchase, disputeStatus: outcome }, outcome === "won" ? "dispute_won" : "dispute");
     return "applied";
+  },
+});
+
+/**
+ * Grants the pack for a purchase saved as needs_review, once the owner has checked it: for one
+ * whose amount, currency or pack didn't match, when the payment was right after all. Goes
+ * through the ledger like any grant, so a later refund or dispute takes it back. Run it with
+ * `npx convex run internal/credits:grantPurchase '{"purchaseId":"<id>"}'` (add --prod after run
+ * for production).
+ */
+export const grantPurchase = internalMutation({
+  args: { purchaseId: v.id("creditPurchases") },
+  returns: v.object({ credits: v.number(), status: creditPurchaseStatusValidator }),
+  handler: async (ctx, args) => {
+    const purchase = await ctx.db.get(args.purchaseId);
+    if (!purchase) throw new Error("No such purchase.");
+    if (purchase.status !== "needs_review") throw new Error(`Purchase is ${purchase.status}, not needs_review.`);
+    if (!purchase.userId || !(await ctx.db.get(purchase.userId))) throw new Error("The buyer's account is gone; refund it in Stripe instead.");
+    if (!purchase.paidAt) throw new Error("The purchase was never paid.");
+    const settled = await settle(
+      ctx,
+      {
+        ...purchase,
+        status: "paid",
+        credits: PACK_OFFER.generations,
+        note: [purchase.note, "granted by hand"].filter(Boolean).join("; "),
+      },
+      "admin_grant",
+    );
+    return { credits: settled.creditsApplied, status: settled.status };
   },
 });

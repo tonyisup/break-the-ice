@@ -423,8 +423,13 @@ export default defineSchema({
     // Credits this purchase has actually added to the balance so far, net of what refunds and
     // disputes took back (less than asked when the person had already spent them).
     creditsApplied: v.number(),
+    // Credits a refund or dispute couldn't take back because they were already spent: waived,
+    // so a later event never takes them from credits bought since.
+    creditsWaived: v.optional(v.number()),
     disputeStatus: v.optional(v.union(v.literal("open"), v.literal("won"), v.literal("lost"))),
-    // Cents, in `currency`: before tax, as charged, and refunded so far (Stripe's running total).
+    // Cents. amountSubtotal is before tax in `currency`, the price's own currency, also when the
+    // buyer was shown another one; amountCharged and amountRefunded (Stripe's running total) are
+    // in the currency the buyer paid in.
     amountSubtotal: v.optional(v.number()),
     amountCharged: v.optional(v.number()),
     amountRefunded: v.optional(v.number()),

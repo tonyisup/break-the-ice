@@ -14,17 +14,23 @@ function idOf(value: string | { id: string } | null | undefined): string | undef
   return typeof value === "string" ? value : value.id;
 }
 
-/** The fields of a Checkout Session that internal/credits.ts:applyCheckoutSession reads. */
+/**
+ * The fields of a Checkout Session that internal/credits.ts:applyCheckoutSession reads. When
+ * Stripe showed the buyer their own currency, the session's amounts are in that currency and the
+ * price's own are under currency_conversion: the subtotal and currency the pack is checked
+ * against come from there. The total stays in the currency the buyer paid in, like refunds.
+ */
 export function sessionFields(session: Stripe.Checkout.Session) {
+  const converted = session.currency_conversion ?? undefined;
   return {
     id: session.id,
     paymentStatus: session.payment_status,
     paymentIntentId: idOf(session.payment_intent),
     clientReferenceId: session.client_reference_id ?? undefined,
     packId: session.metadata?.packId,
-    amountSubtotal: session.amount_subtotal ?? undefined,
+    amountSubtotal: (converted ? converted.amount_subtotal : session.amount_subtotal) ?? undefined,
     amountTotal: session.amount_total ?? undefined,
-    currency: session.currency ?? undefined,
+    currency: (converted ? converted.source_currency : session.currency) ?? undefined,
   };
 }
 

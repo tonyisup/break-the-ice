@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { PackOffer } from "./PackOffer";
@@ -74,4 +74,19 @@ it("asks a signed-out visitor to sign in instead of opening checkout", () => {
   expect(screen.queryByRole("button", buyButton)).toBeNull();
   expect(record).not.toHaveBeenCalled();
   expect(startCheckout).not.toHaveBeenCalled();
+});
+
+// Value: protects=coming back from Stripe with the Back button leaves a working Buy button; fails_when=the pageshow reset is removed;
+// why_new=pass 1 review finding; seam=none; no_claim=a real browser's back-forward cache (simulated with a pageshow event)
+it("puts the Buy button back when the page is restored from the back-forward cache", async () => {
+  startCheckout.mockResolvedValue({ url: "https://checkout.stripe.com/c/pay/cs_test_1" });
+  render(<PackOffer surface="feed" />);
+  fireEvent.click(screen.getByRole("button", buyButton));
+  await vi.waitFor(() => expect(leaveTo).toHaveBeenCalled());
+  expect(screen.getByRole("button", { name: "Opening checkout…" })).toBeDisabled();
+
+  act(() => {
+    window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+  });
+  expect(screen.getByRole("button", buyButton)).toBeEnabled();
 });

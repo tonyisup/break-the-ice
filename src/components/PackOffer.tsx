@@ -49,6 +49,16 @@ function BuyPack({ surface }: PackOfferProps) {
     void Promise.resolve(record({ offer: PACK_OFFER.id, surface, step: "shown" })).catch(() => {});
   }, [isSignedIn, record, surface]);
 
+  // Coming back from Stripe with the Back button can restore this page as it was left, with
+  // the button still opening checkout.
+  useEffect(() => {
+    const onShow = (event: PageTransitionEvent) => {
+      if (event.persisted) setState("idle");
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
+
   const buy = async () => {
     setState("opening");
     captureAnalytics("pack_checkout_started", { surface, offer: PACK_OFFER.id });
@@ -84,7 +94,7 @@ function BuyPack({ surface }: PackOfferProps) {
         </SignInButton>
       )}
       {state === "failed" && <p className="text-destructive">Couldn't open checkout. Try again.</p>}
-      <p className="text-xs">
+      <p>
         {PACK_OFFER.generations} AI requests that never expire, used after your free ones. Paid securely through Stripe.
       </p>
     </div>
