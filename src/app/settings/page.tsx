@@ -210,6 +210,20 @@ const SettingsPage = () => {
                     </p>
                   </div>
 
+                  {(currentUser.aiCredits ?? 0) > 0 && (
+                    <div className="rounded-2xl border border-border bg-muted/40 p-4">
+                      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                        Credits
+                      </p>
+                      <p className="mt-1 text-2xl font-extrabold tracking-[-0.02em] text-foreground">
+                        {currentUser.aiCredits}
+                      </p>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        Used once this cycle's free generations run out. Credits don't expire.
+                      </p>
+                    </div>
+                  )}
+
                   <div className="space-y-2">
                     <div className="flex justify-between text-sm">
                       <span className="text-muted-foreground">

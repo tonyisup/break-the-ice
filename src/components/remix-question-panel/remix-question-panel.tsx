@@ -561,6 +561,11 @@ export function RemixQuestionPanel({
               <span className="sr-only">AI generations used</span>
             </span>
           )}
+          {(currentUser?.aiCredits ?? 0) > 0 && (
+            <span className="inline-flex shrink-0 items-center rounded-full border border-border bg-secondary/60 px-2.5 py-1 text-xs font-semibold text-muted-foreground">
+              {currentUser.aiCredits} {currentUser.aiCredits === 1 ? "credit" : "credits"}
+            </span>
+          )}
           <button
             type="button"
             onClick={() => handleOpenChange(false)}

@@ -1100,6 +1100,33 @@ describe('InfiniteScrollPage', () => {
       await waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
       await waitFor(() => expect(screen.getAllByTestId('modern-question-card')).toHaveLength(15));
     });
+    // Value: protects=a person whose last free request is left but who has bought credits keeps reading ahead;
+    // fails_when=the page's requestsLeft stops counting aiCredits, so the feed holds back read-ahead as if it were the last request;
+    // why_new=the last-request tests only cover a person with no credits; seam=none; no_claim=the server's own AI_LAST_REQUEST_HELD check
+    it('reads ahead with the last free request when bought credits are left too', async () => {
+      const showCard = observeViews();
+      (useQuery as any).mockImplementation((queryFn: any) => {
+        if (queryFn === 'getStyles') return mockStyles;
+        if (queryFn === 'getTones') return mockTones;
+        if (queryFn === 'getCurrentUser') {
+          return { _id: 'u1', email: 'test@example.com', aiLimit: 10, aiUsage: { count: 9 }, aiCredits: 3, isAiLimitReached: false };
+        }
+        return undefined;
+      });
+      const action = vi.fn()
+        .mockResolvedValueOnce(tenQuestions)
+        .mockResolvedValue([]);
+      (useConvex as any).mockReturnValue({ query: vi.fn(), action });
+      const generate = vi.fn().mockResolvedValue(generatedBatch);
+      (useAction as any).mockReturnValue(generate);
+
+      render(<InfiniteScrollPage />);
+      await waitFor(() => expect(screen.getAllByTestId('modern-question-card')).toHaveLength(10));
+
+      showCard('db-6');
+      await waitFor(() => expect(generate).toHaveBeenCalledWith(expect.objectContaining({ ahead: true })));
+    });
+
     // Lays the page out so the reader is `fromEnd` px above the end of a 5,000 px feed.
     const scrollTo = (fromEnd: number) => {
       Object.defineProperty(document.documentElement, 'offsetHeight', { configurable: true, value: 5000 });

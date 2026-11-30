@@ -87,8 +87,11 @@ export const Header = ({ rightSlot }: HeaderProps) => {
     aiLimit === null
       ? null
       : Math.max(0, aiLimit - (currentUser?.aiUsage?.count ?? 0));
+  // Bought credits are used once the free allowance is, so they count as left too.
+  const aiCredits = aiLimit === null ? 0 : Math.max(0, currentUser?.aiCredits ?? 0);
+  const aiTotalLeft = aiLeft === null ? null : aiLeft + aiCredits;
   const aiLow =
-    aiLeft !== null && aiLimit !== null && aiLeft <= Math.max(3, aiLimit * 0.2);
+    aiLeft !== null && aiLimit !== null && aiCredits === 0 && aiLeft <= Math.max(3, aiLimit * 0.2);
 
   const headerRef = usePublishedHeight<HTMLElement>("--header-h");
   const tabBarRef = usePublishedHeight<HTMLElement>("--bottom-nav-h", isPhone);
@@ -207,10 +210,14 @@ export const Header = ({ rightSlot }: HeaderProps) => {
             {aiLeft !== null && aiLimit !== null && (
               <Link
                 to="/settings?expand=subscription"
-                aria-label={`${aiLeft} of ${aiLimit} AI generations left this cycle. Open AI usage in Settings`}
+                aria-label={
+                  aiCredits > 0
+                    ? `${aiLeft} of ${aiLimit} free AI generations left this cycle, plus ${aiCredits} ${aiCredits === 1 ? "credit" : "credits"}. Open AI usage in Settings`
+                    : `${aiLeft} of ${aiLimit} AI generations left this cycle. Open AI usage in Settings`
+                }
                 className={cn(
                   "flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  aiLeft === 0
+                  aiTotalLeft === 0
                     ? "border-destructive bg-destructive text-destructive-foreground"
                     : aiLow
                       ? "border-amber-500/70 bg-amber-400/20 text-amber-900 dark:text-amber-200"
@@ -219,7 +226,7 @@ export const Header = ({ rightSlot }: HeaderProps) => {
               >
                 <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
                 <span>
-                  {aiLeft}
+                  {aiTotalLeft}
                   <span className="hidden xl:inline"> AI generations</span> left
                 </span>
               </Link>

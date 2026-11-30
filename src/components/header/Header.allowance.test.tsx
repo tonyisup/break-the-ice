@@ -50,3 +50,13 @@ it("shows no count to guests, or before the allowance is known", () => {
   renderHeader();
   expect(screen.queryByRole("link", { name: /AI generations left/ })).not.toBeInTheDocument();
 });
+
+it("counts bought credits as left too, and isn't low or empty while they last", () => {
+  currentUser = { aiLimit: 100, aiUsage: { count: 100 }, aiCredits: 25 };
+  renderHeader();
+  const allowance = screen.getByRole("link", {
+    name: "0 of 100 free AI generations left this cycle, plus 25 credits. Open AI usage in Settings",
+  });
+  expect(allowance).toHaveTextContent("25 AI generations left");
+  expect(allowance.className).not.toMatch(/destructive|amber/);
+});

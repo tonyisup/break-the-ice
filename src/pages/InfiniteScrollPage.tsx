@@ -414,9 +414,10 @@ export default function InfiniteScrollPage() {
     // The server refuses to spend the last request on a load asked ahead (AI_LAST_REQUEST_HELD),
     // judged on the count when the request is recorded. This check on the page's own copy of
     // the count only saves the round trip.
+    // Free use left and bought credits both count: the last request is the last of the two.
     const requestsLeft =
       typeof currentUser?.aiLimit === "number" && typeof currentUser?.aiUsage?.count === "number"
-        ? currentUser.aiLimit - currentUser.aiUsage.count
+        ? Math.max(0, currentUser.aiLimit - currentUser.aiUsage.count) + Math.max(0, currentUser.aiCredits ?? 0)
         : null;
     const holdsLastRequest = ahead && requestsLeft !== null && requestsLeft <= 1;
     const isLastRequestHeld = (err: unknown) => convexErrorData(err)?.code === ERROR_CODES.AI_LAST_REQUEST_HELD;
@@ -1076,7 +1077,9 @@ export default function InfiniteScrollPage() {
   const aiLeft = user.isSignedIn && typeof currentUser?.aiLimit === "number" && Number.isFinite(currentUser.aiLimit)
     ? Math.max(0, currentUser.aiLimit - (currentUser.aiUsage?.count ?? 0))
     : null;
+  // Someone with bought credits isn't running low: those are used once the free ones are.
   const aiRunningLow = aiLeft !== null && aiLeft > 0 && typeof currentUser?.aiLimit === "number"
+    && !((currentUser.aiCredits ?? 0) > 0)
     && aiLeft <= Math.max(3, currentUser.aiLimit * 0.2);
   const aiResetsOn = currentUser?.aiUsage?.cycleStart === undefined
     ? null

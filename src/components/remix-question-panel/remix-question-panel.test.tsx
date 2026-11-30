@@ -545,6 +545,21 @@ describe("RemixQuestionPanel pack offer", () => {
     expect(record).toHaveBeenCalledWith({ offer: "pack-25-usd-5", surface: "remix", step: "asked" });
     expect(screen.getByText(/aren't on sale yet, and\s+nothing was charged/)).toBeInTheDocument();
   });
+
+  // Value: protects=a buyer whose free generations are used up but who has credits can remix and sees their balance;
+  // fails_when=the panel stops showing the credit count or treats used-up free generations as the limit; why_new=no panel test had credits;
+  // seam=none; no_claim=the server's isAiLimitReached rule (convex/credits_spend.test.ts covers it)
+  it("lets a person with credits remix after their free generations, and shows how many credits are left", () => {
+    (useQuery as ReturnType<typeof vi.fn>).mockImplementation((ref: MutationRef) =>
+      getFunctionName(ref) === getFunctionName(api.core.users.getCurrentUser)
+        ? { aiLimit: 20, aiUsage: { count: 20 }, aiCredits: 3, isAiLimitReached: false }
+        : undefined,
+    );
+    renderPanel(vi.fn());
+    expect(screen.getByRole("button", { name: "Remix" })).toBeEnabled();
+    expect(screen.getByText("3 credits")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Get \d+ more for \$\d+$/ })).toBeNull();
+  });
 });
 
 describe("RemixQuestionPanel tags", () => {
