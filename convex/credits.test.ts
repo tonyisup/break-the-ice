@@ -361,6 +361,19 @@ describe("opening checkout", () => {
     const failed = await s.t.withIdentity(ME).action(api.core.credits.startCheckout, {}).catch((error: unknown) => error);
     expect(convexErrorData(failed)?.code).toBe(ERROR_CODES.CHECKOUT_UNAVAILABLE);
   });
+
+  // Value: protects=a malformed app URL reads as checkout couldn't open, like any other setup failure; fails_when=returnOrigin runs outside the try,
+  // so the person gets a bare server error; why_new=PR review; seam=none; no_claim=which origins are allowed (the test above)
+  test("a malformed app URL reads as checkout couldn't open", async () => {
+    const s = await setup();
+    process.env.PACKS_ENABLED = "true";
+    process.env.STRIPE_PRICE_ID = "price_test";
+    process.env.NEXT_PUBLIC_APP_URL = "not a url";
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const failed = await s.t.withIdentity(ME).action(api.core.credits.startCheckout, {}).catch((error: unknown) => error);
+    expect(convexErrorData(failed)?.code).toBe(ERROR_CODES.CHECKOUT_UNAVAILABLE);
+    expect(fakeStripe.checkout.sessions.create).not.toHaveBeenCalled();
+  });
 });
 
 describe("deleting an account", () => {

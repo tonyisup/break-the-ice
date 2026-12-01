@@ -104,7 +104,13 @@
 
 ### Launch credit packs
 
-**What:** Before setting `PACKS_ENABLED=true` (Convex) and `VITE_PACKS_ENABLED=true` (frontend): get Stripe's approval for Managed Payments with an eligible tax code on the pack's product; set `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID` and `STRIPE_WEBHOOK_SECRET` in Convex; register the webhook at `https://<deployment>.convex.site/stripe-webhook` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`, `charge.dispute.created` and `charge.dispute.closed`; buy a pack end to end in Stripe test mode; set `MAX_FREE_AIGEN=20` and `AI_DAILY_PAID_CAP_USD=20` on prod; deploy Convex before the frontend; make one live purchase and refund and check the `creditPurchases` and `creditLedger` rows; then turn the flags on. If Stripe refuses Managed Payments, stop and decide before launch.
+**What:** Checkout is closed while `PACKS_ENABLED` (Convex) or `VITE_PACKS_ENABLED` (frontend) is off, so each purchase check below needs both on for the deployment it runs on. In order:
+1. Get Stripe's approval for Managed Payments with an eligible tax code on the pack's product. If Stripe refuses, stop and decide before launch.
+2. On the test deployment, set `STRIPE_SECRET_KEY` (test key), `STRIPE_PRICE_ID` and `STRIPE_WEBHOOK_SECRET`, and register the webhook at `https://<deployment>.convex.site/stripe-webhook` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`, `charge.dispute.created` and `charge.dispute.closed`.
+3. Turn both flags on there and buy a pack end to end in Stripe test mode. Turn them off again if launch is still pending.
+4. On prod, set the live Stripe values, register the webhook the same way, and set `MAX_FREE_AIGEN=20` and `AI_DAILY_PAID_CAP_USD=20`. Deploy Convex before the frontend.
+5. Turn both flags on, make one live purchase and refund, and check the `creditPurchases` and `creditLedger` rows. Turn them off again if launch is still pending.
+6. Launch: turn both flags on (and leave them on).
 
 **Why:** v0.14.0.0 ships the code switched off. None of these steps can happen before the code is deployed, and selling without them would mean no tax handling, no webhook, or wrong free limits.
 

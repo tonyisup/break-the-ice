@@ -789,11 +789,6 @@ export const remixQuestionForUser = action({
 		if (!user) {
 			throw new Error("User not found.");
 		}
-		// Before anything else that does work, including the takeover check that skips the usage
-		// quota. Knowing what the person has left lets a person with credits go on when the free
-		// budget is paused.
-		const { freePaused } = await ensureAiRequestAllowed(ctx, aiAllowanceOf(user));
-
 		// The public query applies this caller's visibility, so another user's private
 		// question reads as not found instead of being sent to the model.
 		const question: Doc<"questions"> | null = await ctx.runQuery(api.core.questions.getQuestionById, {
@@ -811,6 +806,12 @@ export const remixQuestionForUser = action({
 		const topicIdToUse = args.topicId || question.topicId;
 		const takeoverTopics = await ctx.runQuery(api.core.topics.getActiveTakeoverTopics);
 		const isTakeover = takeoverTopics.some((t: { _id: Id<"topics"> }) => t._id === topicIdToUse);
+
+		// Before the provider call, also for a takeover, which skips the usage quota but not the rate
+		// limit or the budget. A takeover spends no credit and runs on the free budget, so it is
+		// checked against that alone and a paused free budget refuses it. Otherwise, knowing what the
+		// person has left lets a person with credits go on when the free budget is paused.
+		const { freePaused } = await ensureAiRequestAllowed(ctx, isTakeover ? undefined : aiAllowanceOf(user));
 
 		let source: "free" | "credit" | null = null;
 		try {

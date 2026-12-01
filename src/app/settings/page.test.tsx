@@ -169,4 +169,30 @@ describe("SettingsPage", () => {
     expect(screen.getByTestId("counts-Manage Styles").textContent).toBe("0 shown, 1 hidden");
     expect(screen.getByTestId("counts-Manage Tones").textContent).toBe("1 shown, 0 hidden");
   });
+
+  // Value: protects=a change in the credit balance is announced in a live region that stays mounted, also when it reaches zero and the card goes away;
+  // fails_when=the status lives inside the credits card, so it is removed at zero, or the opening balance is announced;
+  // why_new=PR review; seam=none; no_claim=how a screen reader speaks it
+  it("announces a change in the credit balance, also when it reaches zero", () => {
+    let credits = 3;
+    (useQuery as any).mockImplementation((queryFn: string) => {
+      if (queryFn === "getStyles") return mockStyles;
+      if (queryFn === "getTones") return mockTones;
+      if (queryFn === "getQuestionsByIds") return mockHiddenQuestionObjects;
+      if (queryFn === "getCurrentUser") return { _id: "user-1", email: "user@example.com", aiLimit: 20, aiUsage: { count: 20 }, aiCredits: credits };
+      return undefined;
+    });
+    mockUseAuth.mockReturnValue({ isSignedIn: true });
+    const { rerender } = render(<SettingsPage />);
+    const live = () => screen.getAllByRole("status").find((element) => element.getAttribute("aria-live") === "polite");
+    expect(live()?.textContent).toBe("");
+
+    credits = 1;
+    rerender(<SettingsPage />);
+    expect(live()?.textContent).toBe("1 credit left.");
+
+    credits = 0;
+    rerender(<SettingsPage />);
+    expect(live()?.textContent).toBe("No credits left.");
+  });
 });

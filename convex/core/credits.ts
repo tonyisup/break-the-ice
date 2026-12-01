@@ -41,9 +41,10 @@ export const startCheckout = action({
     const user = await ctx.runQuery(api.core.users.getCurrentUser, {});
     if (!user) throw new Error("Sign in to buy credits.");
 
-    const origin = returnOrigin(args.origin);
     const metadata = { userId: user._id as string, packId: PACK_OFFER.id };
     try {
+      // Inside the try: a malformed NEXT_PUBLIC_APP_URL throws here.
+      const origin = returnOrigin(args.origin);
       const session = await stripeClient().checkout.sessions.create({
         mode: "payment",
         line_items: [{ price: priceId, quantity: 1 }],

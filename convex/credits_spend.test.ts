@@ -291,6 +291,38 @@ describe("spending credits", () => {
     expect(await spend(s)).toEqual({ user: 1, paid: 0.02 });
   });
 
+  // Value: protects=a takeover remix, which spends nothing and runs on the free budget, isn't refused because the paid budget is spent,
+  // and a paused free budget still refuses it; fails_when=remix checks the paid budget before knowing it is a takeover;
+  // why_new=PR review found the order; seam=none; no_claim=the remix's text quality
+  test("a takeover remix is checked against the free budget only, also for a person spending credits", async () => {
+    const s = await setup({ credits: 2, used: 1 });
+    const now = Date.now();
+    await s.t.run(async (ctx) => {
+      const topicId = await ctx.db.insert("topics", {
+        id: "takeover",
+        slug: "takeover",
+        name: "Takeover",
+        status: "active",
+        version: 1,
+        takeoverStartDate: now - 1000,
+        takeoverEndDate: now + 60 * 60 * 1000,
+      });
+      await ctx.db.patch(s.questionId, { topicId });
+    });
+    await seedSpend(s, { paid: 20 });
+    create.mockResolvedValue({
+      ...completion([]),
+      choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: "What is the best breakfast you've ever had?" } }],
+    } as never);
+    await remix(s);
+    expect(await usage(s)).toEqual({ count: 1, credits: 2 });
+    expect(await spend(s)).toEqual({ paid: 20, user: 0.02 });
+
+    await seedSpend(s, { user: 1 });
+    await expect(remix(s)).rejects.toThrow(PAUSED);
+    expect(await usage(s)).toEqual({ count: 1, credits: 2 });
+  });
+
   test("the paid request's quality checks are queued as paid", async () => {
     process.env.QUALITY_CHECK_MODE = "record";
     const s = await setup({ credits: 1, used: 1 });

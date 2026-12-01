@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useStorageContext } from "../../hooks/useStorageContext";
 import { toast } from "sonner";
 import { useQuery } from "convex/react";
@@ -35,6 +35,22 @@ const SettingsPage = () => {
   const currentUser = useQuery(api.core.users.getCurrentUser, {});
   const [searchParams] = useSearchParams();
   const [confirmUnhideAllOpen, setConfirmUnhideAllOpen] = useState(false);
+
+  // Says when the credit balance changes while the page is open (a purchase landing, credits
+  // spent in another tab), also when it reaches zero and the card goes away. Nothing is said for
+  // the balance the page opened with.
+  const credits = currentUser ? (currentUser.aiCredits ?? 0) : null;
+  const lastCreditsRef = useRef<number | null>(null);
+  const [creditsAnnouncement, setCreditsAnnouncement] = useState("");
+  useEffect(() => {
+    if (credits === null) return;
+    const previous = lastCreditsRef.current;
+    lastCreditsRef.current = credits;
+    if (previous === null || previous === credits) return;
+    setCreditsAnnouncement(
+      credits === 0 ? "No credits left." : credits === 1 ? "1 credit left." : `${credits} credits left.`,
+    );
+  }, [credits]);
 
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     subscription: true,
@@ -191,6 +207,10 @@ const SettingsPage = () => {
         <h1 className="mb-6 text-2xl font-extrabold tracking-[-0.03em] text-foreground sm:text-3xl">
           Settings
         </h1>
+
+        <p role="status" aria-live="polite" className="sr-only">
+          {creditsAnnouncement}
+        </p>
 
         <div className="space-y-5">
           {isSignedIn && currentUser && (
