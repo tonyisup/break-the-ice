@@ -613,6 +613,11 @@ export async function runPersistedQuestionGeneration(
     model?: string;
     /** Check every saved question with Claude whatever QUALITY_CHECK_MODE says. */
     forceQualityCheck?: boolean;
+    /**
+     * "paid" when the request spent a bought credit: the call and the quality checks of its
+     * questions are then charged to the paid cap. Otherwise the purpose decides.
+     */
+    spendClass?: "paid";
   },
 ): Promise<{
   runId: Id<"generationRuns">;
@@ -628,11 +633,12 @@ export async function runPersistedQuestionGeneration(
   };
   questions: any[];
 }> {
-  // Only the daily email, the admin-triggered pool and the admin's generator experiments are
-  // system spend. Everything else (feed generation, any purpose added later) is user spend.
+  // A request paid for with a credit is paid spend. Otherwise only the daily email, the
+  // admin-triggered pool and the admin's generator experiments are system spend; everything
+  // else (feed generation, any purpose added later) is user spend.
   const requestStartedAt = args.requestStartedAt ?? Date.now();
-  const spendClass: SpendClass =
-    args.purpose === "newsletter" || args.purpose === "nightly_pool" || args.purpose === "admin_experiment" ? "system" : "user";
+  const spendClass: SpendClass = args.spendClass
+    ?? (args.purpose === "newsletter" || args.purpose === "nightly_pool" || args.purpose === "admin_experiment" ? "system" : "user");
   const model = args.model ?? GENERATION_MODEL;
   assertOpenRouterModel(model);
   await ensureAiBudget(ctx, spendClass);
@@ -707,6 +713,7 @@ export async function runPersistedQuestionGeneration(
         poolStatus: args.poolStatus,
         model,
         ...(args.forceQualityCheck ? { forceQualityCheck: true } : {}),
+        ...(spendClass === "paid" ? { checkSpendClass: "paid" as const } : {}),
       });
 
       const counts = {

@@ -534,6 +534,8 @@ export const insertGeneratedQuestions = internalMutation({
     model: v.optional(v.string()),
     /** Check every question whatever QUALITY_CHECK_MODE says: a generator experiment compares Claude's verdicts. */
     forceQualityCheck: v.optional(v.boolean()),
+    /** "paid" when a bought credit paid for the request: its checks are charged to the paid cap. */
+    checkSpendClass: v.optional(v.literal("paid")),
   },
   returns: v.object({
     insertedQuestionIds: v.array(v.id("questions")),
@@ -620,7 +622,11 @@ export const insertGeneratedQuestions = internalMutation({
       });
       // Scheduled, not awaited, so whoever is waiting for this question waits no longer.
       if (checksQuality) {
-        await ctx.scheduler.runAfter(0, internal.internal.qualityCheck.checkQuestion, { questionId, ...(force ? { force } : {}) });
+        await ctx.scheduler.runAfter(0, internal.internal.qualityCheck.checkQuestion, {
+          questionId,
+          ...(force ? { force } : {}),
+          ...(args.checkSpendClass ? { spendClass: args.checkSpendClass } : {}),
+        });
       }
     }
 

@@ -5,7 +5,7 @@ import type { Id } from "../_generated/dataModel";
 import type { ActionCtx, MutationCtx } from "../_generated/server";
 import { ERROR_CODES, ERROR_MESSAGES } from "../constants";
 import { nextSpendDayStart, spendDay, type SpendClass } from "./aiSpend";
-import { ensureAiBudget } from "./aiSpendGuard";
+import { budgetPaused, ensureAiBudget, isAiBudgetOpen } from "./aiSpendGuard";
 import { convexErrorData } from "./errorData";
 
 // Per-caller limits on AI work, on top of the daily spend cap (lib/aiSpend.ts). The
@@ -124,17 +124,35 @@ function rateLimited(name: AiRateLimitName, retryAt: number | undefined) {
  * The per-person limits for feed generation and remix. A paused budget
  * refuses first, so it doesn't use up tokens; then every limit is checked before any is
  * taken from, so a refusal by one doesn't cost a token from another.
+ *
+ * `allowance` is what the caller has left (getCurrentUser). A request that will spend a credit
+ * (no free use left, or the free budget paused today) is checked against the paid budget
+ * instead, so free use can't stop people who paid. Returns whether the free budget is paused,
+ * for checkAndIncrementAiUsage.
  */
 export async function ensureAiRequestAllowed(
   ctx: RateLimitCtx & Pick<ActionCtx, "auth" | "runQuery">,
-): Promise<void> {
+  allowance?: { freeLeft: number; credits: number },
+): Promise<{ freePaused: boolean }> {
   const identity = await ctx.auth.getUserIdentity();
   if (!identity) throw new Error("Not authenticated");
-  await ensureAiBudget(ctx, "user");
+  const freePaused = !(await isAiBudgetOpen(ctx, "user"));
+  const spendsCredit = !!allowance && allowance.credits > 0 && (freePaused || allowance.freeLeft <= 0);
+  if (spendsCredit) await ensureAiBudget(ctx, "paid");
+  else if (freePaused) throw budgetPaused();
   const result = await ctx.runMutation(internal.internal.aiRateLimit.consumeAiRequestLimits, {
     key: identity.subject,
   });
   if (!result.ok) throw rateLimited(result.name, result.retryAt);
+  return { freePaused };
+}
+
+/** What a signed-in person has left to spend on AI requests, from getCurrentUser. */
+export function aiAllowanceOf(user: { aiLimit?: number; aiUsage?: { count?: number }; aiCredits?: number }) {
+  return {
+    freeLeft: Math.max(0, (user.aiLimit ?? 0) - (user.aiUsage?.count ?? 0)),
+    credits: user.aiCredits ?? 0,
+  };
 }
 
 /** A held unanswered-call slot: the person's row it was taken from and the spend day it was taken on. */
@@ -154,18 +172,20 @@ export async function ensureAiUnansweredLeft(ctx: RateLimitCtx & Pick<ActionCtx,
 
 /**
  * Holds one of the signed-in caller's unanswered-call slots (DAY_LIMITS.aiUnanswered) for a
- * user-spend provider call, or throws AI_RATE_LIMITED when none is left. The slot is given back
- * with releaseAiUnanswered once the call is answered in full or wasn't billed; otherwise it
+ * user or paid provider call, or throws AI_RATE_LIMITED when none is left. The slot is given
+ * back with releaseAiUnanswered once the call is answered in full or wasn't billed; otherwise it
  * stays held for the rest of the spend day. System spend holds nothing, and neither does a
- * call nobody is signed in for.
+ * call nobody is signed in for: the quality checks after a paid request run in the background
+ * with no caller, bounded by the paid cap.
  */
 export async function holdAiUnanswered(
   ctx: RateLimitCtx & Pick<ActionCtx, "auth">,
   spendClass: SpendClass,
 ): Promise<AiUnansweredSlot | null> {
-  if (spendClass !== "user") return null;
+  if (spendClass === "system") return null;
   const identity = await ctx.auth.getUserIdentity();
   if (!identity) {
+    if (spendClass === "paid") return null;
     // Every user-spend call is a signed-in request today, also the ones made from an action
     // another action runs. Without the caller there is nobody to count the call against.
     console.warn("A user-spend AI call has no signed-in caller, so it holds no unanswered-call slot");

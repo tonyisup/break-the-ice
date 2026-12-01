@@ -74,6 +74,7 @@ export const privateRoutePrefixes = [
   "/my-questions",
   "/settings",
   "/history",
+  "/credits",
   "/unsubscribe",
   "/verify-subscription",
   "/add-question",
@@ -123,6 +124,7 @@ export const getRouteMetadata = (pathname: string): PageMetadata => {
       "/my-questions": "My questions",
       "/history": "History",
       "/settings": "Settings",
+      "/credits": "Credits",
     };
     const pageName = Object.entries(pageNames).find(
       ([prefix]) => pathname === prefix || pathname.startsWith(`${prefix}/`),

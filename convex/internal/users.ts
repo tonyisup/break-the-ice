@@ -131,26 +131,35 @@ export const syncUserSubscription = internalMutation({
 	},
 });
 
+const aiUseSource = v.union(v.literal("free"), v.literal("credit"));
+
+/** Takes one AI request from the person's free allowance, or else a credit, and says which. */
 export const checkAndIncrementAIUsage = internalMutation({
 	args: {
 		userId: v.id("users"),
 		keepLast: v.optional(v.boolean()),
+		freePaused: v.optional(v.boolean()),
 	},
-	returns: v.number(),
+	returns: aiUseSource,
 	handler: async (ctx, args) => {
 		const user = await ctx.db.get(args.userId);
 		if (!user) throw new Error("User not found");
 
-		return await checkAndIncrementAiUsage(ctx, args.userId, { keepLast: args.keepLast });
+		return await checkAndIncrementAiUsage(ctx, args.userId, {
+			keepLast: args.keepLast,
+			freePaused: args.freePaused,
+		});
 	},
 });
 
+/** Gives one AI request back to where it was taken from (free when not given). */
 export const decrementAIUsage = internalMutation({
 	args: {
 		userId: v.id("users"),
+		source: v.optional(aiUseSource),
 	},
 	handler: async (ctx, args) => {
-		await decrementAiUsage(ctx, args.userId);
+		await decrementAiUsage(ctx, args.userId, args.source);
 	},
 });
 

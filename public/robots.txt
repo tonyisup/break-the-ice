@@ -6,6 +6,7 @@ Disallow: /history
 Disallow: /liked
 Disallow: /my-questions
 Disallow: /settings
+Disallow: /credits
 Disallow: /unsubscribe
 Disallow: /verify-subscription
 Disallow: /add-question

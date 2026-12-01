@@ -6,18 +6,22 @@ import { ERROR_CODES, ERROR_MESSAGES } from "../constants";
 import { completionUsage, dailyCaps, spendDay, type SpendClass } from "./aiSpend";
 import { convexErrorData } from "./errorData";
 
-function budgetPaused(): ConvexError<{ code: string; message: string }> {
+export function budgetPaused(): ConvexError<{ code: string; message: string }> {
   return new ConvexError({ code: ERROR_CODES.AI_BUDGET_PAUSED, message: ERROR_MESSAGES.AI_BUDGET_PAUSED });
 }
 
-/** Throws AI_BUDGET_PAUSED when today's budget for this class is spent. Call before any work. */
-export async function ensureAiBudget(ctx: Pick<ActionCtx, "runQuery">, spendClass: SpendClass): Promise<void> {
-  const allowed = await ctx.runQuery(internal.internal.aiSpend.checkAiBudget, {
+/** Whether today's budget for this class has room left. */
+export async function isAiBudgetOpen(ctx: Pick<ActionCtx, "runQuery">, spendClass: SpendClass): Promise<boolean> {
+  return await ctx.runQuery(internal.internal.aiSpend.checkAiBudget, {
     spendClass,
     day: spendDay(Date.now()),
     ...dailyCaps(),
   });
-  if (!allowed) throw budgetPaused();
+}
+
+/** Throws AI_BUDGET_PAUSED when today's budget for this class is spent. Call before any work. */
+export async function ensureAiBudget(ctx: Pick<ActionCtx, "runQuery">, spendClass: SpendClass): Promise<void> {
+  if (!(await isAiBudgetOpen(ctx, spendClass))) throw budgetPaused();
 }
 
 export type AiReservation = { spendClass: SpendClass; day: string; reservedUsd: number };

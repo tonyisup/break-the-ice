@@ -125,19 +125,42 @@ The AI allowance comes from the Convex environment: `MAX_FREE_AIGEN` (default 10
 counted per person over 30-day cycles. There is one plan; the Clerk billing webhook still
 records a subscription a person pays for on their account, and nothing sells one yet.
 
-A person who has used up the allowance sees a "Get 50 more for $5" button on the feed's limit
+A person who has used up the allowance sees a "Get 25 more for $5" button on the feed's limit
 card and in the Remix panel ([`src/components/PackOffer.tsx`](./src/components/PackOffer.tsx)).
-Nothing is on sale: pressing it says so, charges nothing, and offers to tell them when packs are
-ready. Each step is recorded once per person in the `packInterest` table, and
-`npx convex run internal/packInterest:summary` prints the counts (add `--prod` after `run` for
-production). The offer's terms are `PACK_OFFER` in
-[`convex/lib/packOffer.ts`](./convex/lib/packOffer.ts).
+The pack's terms are `PACK_OFFER` in [`convex/lib/packOffer.ts`](./convex/lib/packOffer.ts),
+the only place the credits a purchase grants and the price it must have been paid at are set.
+Seeing the offer and pressing the button are recorded once per person in the `packInterest`
+table; `npx convex run internal/packInterest:summary` prints the counts (add `--prod` after `run`
+for production).
+
+Packs are on sale when `PACKS_ENABLED=true` in the Convex environment and
+`VITE_PACKS_ENABLED=true` in the frontend's. Until then the button only records the request and
+says nothing is on sale. On sale, it opens Stripe Checkout with Stripe Managed Payments as
+merchant of record ([`convex/core/credits.ts`](./convex/core/credits.ts)). One credit pays for
+one AI request (a feed batch or a remix) once the free allowance is used up, or while the free
+budget below is paused; credits never expire. The balance is `credits` on the person's
+`userAiUsage` row, and every change is in `creditLedger`. A paid request that fails (billed or
+not) or brings back no usable question gives its credit back; its cost still counts toward the
+paid cap.
+
+Stripe setup, in the Convex environment: `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID` (a flat $5 USD
+price for one pack, with an eligible Managed Payments tax code on its product) and
+`STRIPE_WEBHOOK_SECRET`. Point a Stripe webhook at `https://<deployment>.convex.site/stripe-webhook`
+with the events `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+`charge.refunded`, `charge.dispute.created` and `charge.dispute.closed`. The `/credits` page a
+buyer returns to also asks Stripe for the session, so credits arrive if the webhook doesn't; the
+logs say when that happens. A payment whose amount, currency or pack doesn't match `PACK_OFFER`,
+or whose buyer's account is gone, is saved in `creditPurchases` as `needs_review` with no
+credits, and logged. Refunds take back the refunded share of a pack; a dispute takes its credits
+back until it is won.
 
 Daily AI spend is capped from the Convex environment too, with no deploy needed to change
 it. Once the day's spend on generation a signed-in user can start (feed questions, remix)
 reaches `AI_DAILY_BUDGET_USD` (default 1), that generation pauses for the rest of the day. Once the day's total spend reaches
 `AI_DAILY_HARD_CAP_USD` (default 5), generation for the daily email and admin tools stops
-too. Keep the budget below the hard cap. Days run on Los
+too. Keep the budget below the hard cap. Requests paid with a credit, and the quality checks of
+their questions, are paid spend: they count only against `AI_DAILY_PAID_CAP_USD` (default 20),
+not the budget or the hard cap, and paid spend passing $10 in a day logs an error. Days run on Los
 Angeles time, and each day's totals are in the `aiSpendDays` table. Each tracked generation
 call is charged what OpenRouter reports it cost. When OpenRouter reports no cost, the call is
 charged everything set aside for it: an upper estimate from its prompt length and output cap,
@@ -174,7 +197,8 @@ marked in their lists. Nobody else sees it. Changing a question's wording, style
 drops its verdict.
 
 Each check is a small call, about 1 cent, charged to system spend whoever generated the
-question. That is about twice what generating a feed question costs, so with recording on, a
+question, except that the checks of a request paid with a credit are charged to paid spend,
+retry included. That is about twice what generating a feed question costs, so with recording on, a
 day of generation at the default budgets can add up to about $2 of checks to system spend,
 under the same hard cap as the daily email. One that fails is tried once more five minutes
 later. Questions still waiting in the review queue without a verdict can
@@ -233,6 +257,7 @@ runs, the occasion pages return 404.
 *   **Frontend**: [React](https://react.dev/), [Vite](https://vitejs.dev/), [TypeScript](https://www.typescriptlang.org/)
 *   **Backend & Database**: [Convex](https://convex.dev/)
 *   **Authentication**: [Clerk](https://clerk.com/)
+*   **Payments**: [Stripe](https://stripe.com/) Checkout for AI credit packs, with Stripe Managed Payments as merchant of record
 *   **Styling**: [Tailwind CSS](https://tailwindcss.com/)
 *   **Animation**: [Framer Motion](https://www.framer.com/motion/)
 *   **Testing**: [Vitest](https://vitest.dev/)

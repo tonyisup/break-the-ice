@@ -4,7 +4,7 @@ import { v } from "convex/values";
 import { action, type ActionCtx } from "../_generated/server";
 import { api, internal } from "../_generated/api";
 import { Doc, type Id } from "../_generated/dataModel";
-import { ensureAiRequestAllowed } from "../lib/aiRateLimit";
+import { aiAllowanceOf, ensureAiRequestAllowed } from "../lib/aiRateLimit";
 import { isProgressKey } from "../lib/generationProgress";
 import { createProgressReporter } from "../lib/generationProgressReporter";
 import { ignoredWorkspaceArg } from "../lib/ignoredWorkspaceArg";
@@ -33,7 +33,7 @@ export const generateAIQuestionForFeed = action({
 		if (!user) {
 			throw new Error("You must be logged in to generate AI questions.");
 		}
-		await ensureAiRequestAllowed(ctx);
+		const { freePaused } = await ensureAiRequestAllowed(ctx, aiAllowanceOf(user));
 
 		// A request is charged to the person's plan at most once, however many questions it asks for.
 		const count = Math.min(clampBatchSize(args.count ?? 1), MAX_FEED_GENERATION_COUNT);
@@ -64,6 +64,7 @@ export const generateAIQuestionForFeed = action({
 				anchoredToneId: args.anchoredToneId,
 				purpose: "feed",
 				keepLastRequest: args.ahead,
+				freeBudgetPaused: freePaused,
 				requestStartedAt,
 				progressId,
 			});

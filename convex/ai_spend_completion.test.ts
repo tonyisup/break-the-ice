@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import { ERROR_CODES, ERROR_MESSAGES, MAX_FEED_GENERATION_COUNT } from "./constants";
-import { completionUsage, dailyCaps, DEFAULT_DAILY_BUDGET_USD, DEFAULT_DAILY_HARD_CAP_USD, FALLBACK_COST_PER_CALL_USD, spendDay, worstCaseCallCostUsd } from "./lib/aiSpend";
+import { completionUsage, dailyCaps, DEFAULT_DAILY_BUDGET_USD, DEFAULT_DAILY_HARD_CAP_USD, DEFAULT_DAILY_PAID_CAP_USD, FALLBACK_COST_PER_CALL_USD, spendDay, worstCaseCallCostUsd } from "./lib/aiSpend";
 import { billedFailure, keepAiReservation, keptAiReservation } from "./lib/aiSpendGuard";
 import * as aiRateLimitLib from "./lib/aiRateLimit";
 import { ensureAiUnansweredLeft, holdAiUnanswered, isAiStopError, releaseAiUnanswered } from "./lib/aiRateLimit";
@@ -467,7 +467,11 @@ describe("helpers", () => {
 
     process.env.AI_DAILY_BUDGET_USD = "-1";
     process.env.AI_DAILY_HARD_CAP_USD = "   ";
-    expect(dailyCaps()).toEqual({ budgetUsd: DEFAULT_DAILY_BUDGET_USD, hardCapUsd: DEFAULT_DAILY_HARD_CAP_USD });
+    expect(dailyCaps()).toEqual({
+      budgetUsd: DEFAULT_DAILY_BUDGET_USD,
+      hardCapUsd: DEFAULT_DAILY_HARD_CAP_USD,
+      paidCapUsd: DEFAULT_DAILY_PAID_CAP_USD,
+    });
 
     process.env.AI_DAILY_BUDGET_USD = " 2.5 ";
     expect(dailyCaps().budgetUsd).toBe(2.5);

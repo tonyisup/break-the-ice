@@ -29,6 +29,7 @@ the `pre-teams-removal` tag.
 - ✅ Admin dashboard (questions, styles/tones/topics, pool, pruning, duplicates)
 - ✅ Billing plumbing via Clerk (per person; nothing is sold yet)
 - ✅ Demand test for a paid pack of AI generations: an offer shown where the allowance runs out, recorded per person; nothing is charged
+- ✅ AI credit packs through Stripe Checkout (25 for $5, Stripe Managed Payments as merchant of record), with their own daily spend cap; built in v0.14.0.0 and off until `PACKS_ENABLED` and `VITE_PACKS_ENABLED` are set
 - ✅ Embedding-based similarity/duplicate detection (384-dim vectors)
 - ✅ Nightly generation pool system for batch AI generation
 - ✅ Daily AI spend cap, per-call cost tracking, and per-person AI rate limits

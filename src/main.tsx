@@ -33,6 +33,7 @@ import { ClerkSyncManager } from "./components/ClerkSyncManager";
 import { RouteMetadata } from "./components/RouteMetadata";
 import NotFoundPage from "./app/not-found/page";
 import ThankYouPage from "./app/thank-you/page";
+import CreditsPage from "./app/credits/page";
 import CookieConsentBanner from "./components/CookieConsentBanner";
 
 // Admin portal loads on demand so its code stays out of the public bundle.
@@ -90,6 +91,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="/about" element={<AboutPage />} />
               <Route path="/contact" element={<ContactPage />} />
               <Route path="/thank-you" element={<ThankYouPage />} />
+              <Route path="/credits" element={<CreditsPage />} />
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
             </ErrorBoundary>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useStorageContext } from "../../hooks/useStorageContext";
 import { toast } from "sonner";
 import { useQuery } from "convex/react";
@@ -35,6 +35,22 @@ const SettingsPage = () => {
   const currentUser = useQuery(api.core.users.getCurrentUser, {});
   const [searchParams] = useSearchParams();
   const [confirmUnhideAllOpen, setConfirmUnhideAllOpen] = useState(false);
+
+  // Says when the credit balance changes while the page is open (a purchase landing, credits
+  // spent in another tab), also when it reaches zero and the card goes away. Nothing is said for
+  // the balance the page opened with.
+  const credits = currentUser ? (currentUser.aiCredits ?? 0) : null;
+  const lastCreditsRef = useRef<number | null>(null);
+  const [creditsAnnouncement, setCreditsAnnouncement] = useState("");
+  useEffect(() => {
+    if (credits === null) return;
+    const previous = lastCreditsRef.current;
+    lastCreditsRef.current = credits;
+    if (previous === null || previous === credits) return;
+    setCreditsAnnouncement(
+      credits === 0 ? "No credits left." : credits === 1 ? "1 credit left." : `${credits} credits left.`,
+    );
+  }, [credits]);
 
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     subscription: true,
@@ -192,6 +208,10 @@ const SettingsPage = () => {
           Settings
         </h1>
 
+        <p role="status" aria-live="polite" className="sr-only">
+          {creditsAnnouncement}
+        </p>
+
         <div className="space-y-5">
           {isSignedIn && currentUser && (
             <>
@@ -209,6 +229,20 @@ const SettingsPage = () => {
                       {currentUser.aiUsage?.count ?? 0} / {currentUser.aiLimit}
                     </p>
                   </div>
+
+                  {(currentUser.aiCredits ?? 0) > 0 && (
+                    <div className="rounded-2xl border border-border bg-muted/40 p-4">
+                      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                        Credits
+                      </p>
+                      <p className="mt-1 text-2xl font-extrabold tracking-[-0.02em] text-foreground">
+                        {currentUser.aiCredits}
+                      </p>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        Used once this cycle's free generations run out. Credits don't expire.
+                      </p>
+                    </div>
+                  )}
 
                   <div className="space-y-2">
                     <div className="flex justify-between text-sm">

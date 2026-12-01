@@ -198,6 +198,9 @@ export function RemixQuestionPanel({
   const [tagInput, setTagInput] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [, setSaveFailed] = useState(false);
+  // A remix refused because today's free budget is paused: a person with no credits can buy a
+  // pack and go on, since credits are spent while the free budget is paused.
+  const [budgetPaused, setBudgetPaused] = useState(false);
   const [focusedSuggestionIndex, setFocusedSuggestionIndex] = useState(-1);
   const [showTagList, setShowTagList] = useState(false);
   const [confirmingClose, setConfirmingClose] = useState(false);
@@ -323,6 +326,7 @@ export function RemixQuestionPanel({
     setSelectedStyleId(styleId);
     setSelectedToneId(toneId);
     setSaveFailed(false);
+    setBudgetPaused(false);
     setFocusedSuggestionIndex(-1);
     setShowTagList(false);
     setConfirmingClose(false);
@@ -411,6 +415,7 @@ export function RemixQuestionPanel({
     } catch (error) {
       if (isStale()) return;
       const errorData = convexErrorData(error);
+      setBudgetPaused(errorData?.code === ERROR_CODES.AI_BUDGET_PAUSED);
       const dataMessage =
         errorData?.code === ERROR_CODES.QUESTION_TEXT_TOO_LONG
           ? ERROR_MESSAGES.AI_REMIX_RESULT_TOO_LONG
@@ -559,6 +564,11 @@ export function RemixQuestionPanel({
               {currentUser.aiUsage?.count ?? 0}/{currentUser.aiLimit}
               <Sparkles aria-hidden="true" className="size-3.5" />
               <span className="sr-only">AI generations used</span>
+            </span>
+          )}
+          {(currentUser?.aiCredits ?? 0) > 0 && (
+            <span className="inline-flex shrink-0 items-center rounded-full border border-border bg-secondary/60 px-2.5 py-1 text-xs font-semibold text-muted-foreground">
+              {currentUser.aiCredits} {currentUser.aiCredits === 1 ? "credit" : "credits"}
             </span>
           )}
           <button
@@ -830,7 +840,10 @@ export function RemixQuestionPanel({
             {resetsOn ? `it resets on ${resetsOn}` : "it resets"}.
           </p>
         )}
-        {limitReached && remixState !== "remixing" && <PackOffer surface="remix" />}
+        {/* With credits left and still paused, the paid budget is spent too, so a pack wouldn't help today. */}
+        {(limitReached || (budgetPaused && (currentUser?.aiCredits ?? 0) <= 0)) && remixState !== "remixing" && (
+          <PackOffer surface="remix" />
+        )}
         {remixState === "idle" && (
           <>
             <Button

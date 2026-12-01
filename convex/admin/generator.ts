@@ -107,7 +107,8 @@ async function budgetLeft(ctx: QueryCtx): Promise<{ spentUsd: number; hardCapUsd
     .query("aiSpendDays")
     .withIndex("by_day_class", (q) => q.eq("day", spendDay(Date.now())))
     .collect();
-  const spentUsd = rows.reduce((sum, row) => sum + row.costUsd, 0);
+  // Paid spend has its own cap outside the hard cap (lib/aiSpend.ts), so it takes no system room.
+  const spentUsd = rows.reduce((sum, row) => (row.spendClass === "paid" ? sum : sum + row.costUsd), 0);
   const { hardCapUsd } = dailyCaps();
   return { spentUsd, hardCapUsd, leftUsd: Math.max(0, hardCapUsd - spentUsd) };
 }

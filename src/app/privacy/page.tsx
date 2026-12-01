@@ -31,7 +31,7 @@ export default function PrivacyPolicyPage() {
           </p>
           <ul className="list-disc ml-6 mt-2 space-y-1">
             <li><strong>Clerk:</strong> For secure authentication.</li>
-            <li><strong>Stripe:</strong> For billing and subscription management.</li>
+            <li><strong>Stripe:</strong> For selling AI credit packs. Stripe is the merchant of record for these purchases and handles payment details and sales tax.</li>
             <li><strong>OpenRouter:</strong> For powering our AI features.</li>
             <li><strong>PostHog:</strong> For analyzing app performance and issues.</li>
             <li><strong>Resend:</strong> For delivering transactional emails and newsletters.</li>

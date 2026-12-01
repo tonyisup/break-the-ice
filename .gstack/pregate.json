@@ -272,6 +272,25 @@
     ],
     "src/admin/components/AdminSidebar.tsx": [
       "src/admin/boundary.test.ts"
+    ],
+    "convex/core/creditPurchases.ts": [
+      "convex/credits.test.ts"
+    ],
+    "convex/core/credits.ts": [
+      "convex/credits.test.ts"
+    ],
+    "convex/internal/credits.ts": [
+      "convex/credits.test.ts"
+    ],
+    "convex/internal/stripeWebhook.ts": [
+      "convex/credits.test.ts"
+    ],
+    "convex/http.ts": [
+      "convex/credits.test.ts"
+    ],
+    "convex/internal/aiSpend.ts": [
+      "convex/ai_spend.test.ts",
+      "convex/credits_spend.test.ts"
     ]
   },
   "selection": {},

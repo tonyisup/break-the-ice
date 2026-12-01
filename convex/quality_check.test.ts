@@ -1520,3 +1520,57 @@ describe("generation runs, now that a run can be a check with no blueprint", () 
     ]);
   });
 });
+
+// Value: protects=paid traffic can't drain the daily email's system room, and free checks stay system;
+// fails_when=the spend class is dropped when a check is scheduled or retried; why_new=checks were system only;
+// seam=none; no_claim=none beyond protects
+describe("checks after a request a bought credit paid for", () => {
+  /** The spend class each queued check was given, in the order they were queued. */
+  async function queuedClasses(s: Setup) {
+    const scheduled = await s.t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    return scheduled
+      .filter((job) => job.name.includes("qualityCheck") && job.state.kind === "pending")
+      .map((job) => (job.args[0] as { spendClass?: string }).spendClass);
+  }
+
+  test("the save step gives each check the paid class, and a free request's checks none", async () => {
+    process.env.QUALITY_CHECK_MODE = "record";
+    const s = await setup();
+    await s.t.mutation(internal.internal.generation.insertGeneratedQuestions, {
+      styleId: s.styleId,
+      toneId: s.toneId,
+      styleSlug: "reflective",
+      toneSlug: "warm",
+      styleVersion: 1,
+      toneVersion: 1,
+      candidates: [{ text: "What small thing made you smile today?", rationale: "" }],
+      status: "pending",
+      checkSpendClass: "paid",
+    });
+    await save(s, ["Which smell takes you back to childhood?"], "pending");
+    expect(await queuedClasses(s)).toEqual(["paid", undefined]);
+  });
+
+  test("a paid check is charged to paid spend, and runs with the free budget and hard cap spent", async () => {
+    process.env.QUALITY_CHECK_MODE = "record";
+    const s = await setup();
+    await s.t.run((ctx) => ctx.db.insert("aiSpendDays", { day: spendDay(Date.now()), spendClass: "system", costUsd: 5, calls: 1 }));
+    const questionId = await generated(s);
+    answers(KEEP);
+
+    expect(await s.t.action(internal.internal.qualityCheck.checkQuestion, { questionId, spendClass: "paid" })).toBe("checked");
+    expect(await spend(s)).toEqual([["system", 5, 1], ["paid", 0.006, 1]]);
+  });
+
+  test("a failed paid check is retried as paid", async () => {
+    process.env.QUALITY_CHECK_MODE = "record";
+    const s = await setup();
+    const questionId = await generated(s);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    create.mockRejectedValue(APIError.generate(400, undefined, "invalid request", {}) as never);
+
+    expect(await s.t.action(internal.internal.qualityCheck.checkQuestion, { questionId, spendClass: "paid" })).toBe("failed");
+    expect(await queuedChecks(s)).toEqual([[questionId, 2, QUALITY_CHECK_RETRY_DELAY_MS / 60_000]]);
+    expect(await queuedClasses(s)).toEqual(["paid"]);
+  });
+});

@@ -33,6 +33,9 @@ import {
   type QualityVerdict,
 } from "../lib/qualityCheck";
 
+/** Who pays for a check: system spend, or paid spend after a request a bought credit paid for. */
+type CheckSpendClass = "system" | "paid";
+
 /** A failed check is tried once more, this long after it failed. */
 export const QUALITY_CHECK_RETRY_DELAY_MS = 5 * 60 * 1000;
 const MAX_ATTEMPTS = 2;
@@ -50,11 +53,13 @@ const EVAL_MAX_ITEMS = 25;
  * `quality_check` run. Throws when the budget is paused, the provider fails or the answer
  * can't be read: there is never a guessed verdict.
  *
- * Every check is system spend, whoever's request generated the question. A check costs about
- * 1 cent a question, which is more than generating a feed question did, so on the user budget
- * it would cut what people can generate in a day to about a third. On system spend, the checks
- * that follow people's generation are still bounded by the user budget that caps it; the ones
- * that follow the daily email and the nightly pool are bounded by the hard cap only.
+ * A check is system spend unless a bought credit paid for the request that generated the
+ * question: then it is paid spend, so paid traffic can't use up the daily email's room. A check
+ * costs about 1 cent a question, which is more than generating a feed question did, so on the
+ * user budget it would cut what people can generate in a day to about a third. On system spend,
+ * the checks that follow people's free generation are still bounded by the user budget that
+ * caps it; the ones that follow the daily email and the nightly pool are bounded by the hard
+ * cap only.
  */
 async function judge(
   ctx: ActionCtx,
@@ -63,8 +68,9 @@ async function judge(
   context?: QualityCheckContext,
   /** Another model to judge with. Only the eval sets it; its spend is set aside at the default model's prices. */
   model: string = QUALITY_CHECK_MODEL,
+  spendClass: CheckSpendClass = "system",
 ): Promise<{ verdict: QualityVerdict; runId: Id<"generationRuns">; model: string }> {
-  await ensureAiBudget(ctx, "system");
+  await ensureAiBudget(ctx, spendClass);
   const prompts = buildQualityCheckPrompts(subject, context);
   // Before the run row, like every other call: the owner's decisions can make a prompt of any size.
   assertPromptSize(prompts.systemPrompt.length + prompts.userPrompt.length);
@@ -82,7 +88,7 @@ async function judge(
   });
 
   try {
-    const completion = await createChatCompletionWithRetry(ctx, { spendClass: "system", runId }, {
+    const completion = await createChatCompletionWithRetry(ctx, { spendClass, runId }, {
       model,
       temperature: QUALITY_CHECK_TEMPERATURE,
       max_tokens: QUALITY_CHECK_MAX_OUTPUT_TOKENS,
@@ -112,11 +118,16 @@ type CheckResult = { outcome: CheckOutcome; unanswered: boolean };
  * when the verdict wasn't saved because the question changed, was deleted or got a verdict
  * while the judge was reading it. A failure leaves the question exactly as it was.
  */
-async function checkOne(ctx: ActionCtx, questionId: Id<"questions">, force = false): Promise<CheckResult> {
+async function checkOne(
+  ctx: ActionCtx,
+  questionId: Id<"questions">,
+  force = false,
+  spendClass: CheckSpendClass = "system",
+): Promise<CheckResult> {
   const found = await ctx.runQuery(internal.internal.qualityCheckData.questionForCheck, { questionId });
   if (!found) return { outcome: "skipped", unanswered: false };
   try {
-    const judged = await judge(ctx, found.subject, questionId);
+    const judged = await judge(ctx, found.subject, questionId, undefined, undefined, spendClass);
     const { saved } = await ctx.runMutation(internal.internal.qualityCheckData.saveQualityCheck, {
       questionId,
       read: found.read,
@@ -142,18 +153,25 @@ async function checkOne(ctx: ActionCtx, questionId: Id<"questions">, force = fal
  */
 export const checkQuestion = internalAction({
   // force: check even with QUALITY_CHECK_MODE off. A generator experiment's questions set it.
-  args: { questionId: v.id("questions"), attempt: v.optional(v.number()), force: v.optional(v.boolean()) },
+  // spendClass: "paid" when a bought credit paid for the request; the retry keeps it.
+  args: {
+    questionId: v.id("questions"),
+    attempt: v.optional(v.number()),
+    force: v.optional(v.boolean()),
+    spendClass: v.optional(v.literal("paid")),
+  },
   returns: v.union(v.literal("checked"), v.literal("skipped"), v.literal("failed")),
   handler: async (ctx, args): Promise<CheckOutcome> => {
     const force = args.force === true;
     if (!force && qualityCheckMode() === "off") return "skipped";
-    const { outcome } = await checkOne(ctx, args.questionId, force);
+    const { outcome } = await checkOne(ctx, args.questionId, force, args.spendClass);
     const attempt = args.attempt ?? 1;
     if (outcome === "failed" && attempt < MAX_ATTEMPTS) {
       await ctx.scheduler.runAfter(QUALITY_CHECK_RETRY_DELAY_MS, internal.internal.qualityCheck.checkQuestion, {
         questionId: args.questionId,
         attempt: attempt + 1,
         ...(force ? { force } : {}),
+        ...(args.spendClass ? { spendClass: args.spendClass } : {}),
       });
     } else if (outcome === "failed") {
       console.warn(`Quality check gave up on question ${args.questionId} after ${MAX_ATTEMPTS} attempts.`);

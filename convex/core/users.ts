@@ -49,7 +49,10 @@ export const getCurrentUser = query({
 			billingStatus: user.billingStatus ?? "inactive",
 			aiLimit: limit,
 			aiUsage: { count: aiUsage.count, cycleStart: aiUsage.cycleStart },
-			isAiLimitReached: aiUsage.count >= limit,
+			// Bought credits left, used once the free allowance is.
+			aiCredits: aiUsage.credits,
+			// No free use and no credits left.
+			isAiLimitReached: aiUsage.count >= limit && aiUsage.credits <= 0,
 		};
 	},
 });

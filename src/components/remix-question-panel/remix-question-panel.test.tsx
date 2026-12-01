@@ -542,8 +542,59 @@ describe("RemixQuestionPanel pack offer", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Get \d+ more for \$\d+$/ }));
 
     expect(record).toHaveBeenCalledTimes(1);
-    expect(record).toHaveBeenCalledWith({ offer: "pack-50-usd-5", surface: "remix", step: "asked" });
+    expect(record).toHaveBeenCalledWith({ offer: "pack-25-usd-5", surface: "remix", step: "asked" });
     expect(screen.getByText(/aren't on sale yet, and\s+nothing was charged/)).toBeInTheDocument();
+  });
+
+  // Value: protects=a buyer whose free generations are used up but who has credits can remix and sees their balance;
+  // fails_when=the panel stops showing the credit count or treats used-up free generations as the limit; why_new=no panel test had credits;
+  // seam=none; no_claim=the server's isAiLimitReached rule (convex/credits_spend.test.ts covers it)
+  it("lets a person with credits remix after their free generations, and shows how many credits are left", () => {
+    (useQuery as ReturnType<typeof vi.fn>).mockImplementation((ref: MutationRef) =>
+      getFunctionName(ref) === getFunctionName(api.core.users.getCurrentUser)
+        ? { aiLimit: 20, aiUsage: { count: 20 }, aiCredits: 3, isAiLimitReached: false }
+        : undefined,
+    );
+    renderPanel(vi.fn());
+    expect(screen.getByRole("button", { name: "Remix" })).toBeEnabled();
+    expect(screen.getByText("3 credits")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Get \d+ more for \$\d+$/ })).toBeNull();
+  });
+
+  // Value: protects=a remix refused because the free budget is paused offers a pack to a person with no credits, but not to one with credits
+  // (then the paid budget is spent too) or after a rate limit; fails_when=the offer shows only at the cycle limit; why_new=PR review;
+  // seam=none; no_claim=the real checkout (PackOffer.buy.test.tsx)
+  it("offers the pack after a remix refused for a paused free budget, to a person with no credits", async () => {
+    const offer = /^Get \d+ more for \$\d+$/;
+    const userWith = (aiCredits: number) =>
+      (useQuery as ReturnType<typeof vi.fn>).mockImplementation((ref: MutationRef) => {
+        const name = getFunctionName(ref);
+        if (name === getFunctionName(api.core.users.getCurrentUser)) return { aiLimit: 20, aiUsage: { count: 3 }, aiCredits, isAiLimitReached: false };
+        if (name === getFunctionName(api.core.packInterest.getMine)) return { shown: true, clicked: false, notify: false };
+        return undefined;
+      });
+    const paused = new ConvexError({ code: ERROR_CODES.AI_BUDGET_PAUSED, message: ERROR_MESSAGES.AI_BUDGET_PAUSED });
+    const limited = new ConvexError({ code: ERROR_CODES.AI_RATE_LIMITED, message: ERROR_MESSAGES.AI_RATE_LIMITED });
+
+    userWith(0);
+    const noCredits = renderPanel(vi.fn().mockRejectedValue(paused));
+    expect(screen.queryByRole("button", { name: offer })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Remix" }));
+    expect(await screen.findByRole("button", { name: offer })).toBeInTheDocument();
+    noCredits.unmount();
+
+    userWith(0);
+    const rateLimited = renderPanel(vi.fn().mockRejectedValue(limited));
+    fireEvent.click(screen.getByRole("button", { name: "Remix" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(`Remix failed: ${ERROR_MESSAGES.AI_RATE_LIMITED}`));
+    expect(screen.queryByRole("button", { name: offer })).toBeNull();
+    rateLimited.unmount();
+
+    userWith(2);
+    renderPanel(vi.fn().mockRejectedValue(paused));
+    fireEvent.click(screen.getByRole("button", { name: "Remix" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Remix" })).toBeEnabled());
+    expect(screen.queryByRole("button", { name: offer })).toBeNull();
   });
 });
 

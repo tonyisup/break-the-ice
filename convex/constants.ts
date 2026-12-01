@@ -31,6 +31,7 @@ export const ERROR_CODES = {
   QUESTION_TAG_TOO_LONG: "QUESTION_TAG_TOO_LONG",
   QUESTION_MERGED_AS_DUPLICATE: "QUESTION_MERGED_AS_DUPLICATE",
   QUESTION_HAS_MERGED_COPIES: "QUESTION_HAS_MERGED_COPIES",
+  CHECKOUT_UNAVAILABLE: "CHECKOUT_UNAVAILABLE",
 } as const;
 
 export const ERROR_MESSAGES = {
@@ -50,4 +51,5 @@ export const ERROR_MESSAGES = {
   QUESTION_TAG_TOO_LONG: `Tags can be up to ${MAX_QUESTION_TAG_LENGTH} characters.`,
   QUESTION_MERGED_AS_DUPLICATE: "This question was merged with a matching one in the library, so it can no longer be edited.",
   QUESTION_HAS_MERGED_COPIES: "Other questions were merged into this one, so ask an admin to change or remove it.",
+  CHECKOUT_UNAVAILABLE: "Couldn't open checkout. Try again.",
 } as const;

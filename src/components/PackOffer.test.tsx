@@ -13,9 +13,9 @@ vi.mock("@/lib/analytics", () => ({
   captureAnalytics: (...args: unknown[]) => captureAnalytics(...args),
 }));
 
-const OFFER = "pack-50-usd-5";
+const OFFER = "pack-25-usd-5";
 const record = vi.fn();
-const getButton = { name: "Get 50 more for $5" };
+const getButton = { name: "Get 25 more for $5" };
 const noticeButton = { name: "Tell me when they're ready" };
 
 beforeEach(() => {

@@ -62,6 +62,12 @@ type FeedLoadTrigger = "initial" | "scroll" | "button" | "prefetch";
 const PREFETCH_WHEN_REMAINING = 5;
 
 /** The page's id for one generation request, so it can follow that request's progress. */
+/** Free use left plus bought credits, or null before the person's usage has loaded. */
+function requestsLeftOf(user: { aiLimit?: number; aiUsage?: { count?: number }; aiCredits?: number } | null | undefined) {
+  if (typeof user?.aiLimit !== "number" || typeof user?.aiUsage?.count !== "number") return null;
+  return Math.max(0, user.aiLimit - user.aiUsage.count) + Math.max(0, user.aiCredits ?? 0);
+}
+
 function newProgressKey(): string {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
   // randomUUID needs a secure context, which a phone testing over the local network isn't.
@@ -130,6 +136,9 @@ export default function InfiniteScrollPage() {
   // Why new questions stopped coming (daily budget spent, too many requests), kept on the
   // page after the toast is gone so the end of the feed explains itself.
   const [pausedNotice, setPausedNotice] = useState<string | null>(null);
+  // Whether that pause is the daily budget's (not a rate limit): when the free budget is paused,
+  // a person with credits goes on spending them, so a pack helps someone who has none.
+  const [pausedByBudget, setPausedByBudget] = useState(false);
   // The generation request the page is waiting on, whose live steps replace the spinner.
   const [progressKey, setProgressKey] = useState<string | null>(null);
   const generationProgress = useQuery(
@@ -414,10 +423,8 @@ export default function InfiniteScrollPage() {
     // The server refuses to spend the last request on a load asked ahead (AI_LAST_REQUEST_HELD),
     // judged on the count when the request is recorded. This check on the page's own copy of
     // the count only saves the round trip.
-    const requestsLeft =
-      typeof currentUser?.aiLimit === "number" && typeof currentUser?.aiUsage?.count === "number"
-        ? currentUser.aiLimit - currentUser.aiUsage.count
-        : null;
+    // Free use left and bought credits both count: the last request is the last of the two.
+    const requestsLeft = requestsLeftOf(currentUser);
     const holdsLastRequest = ahead && requestsLeft !== null && requestsLeft <= 1;
     const isLastRequestHeld = (err: unknown) => convexErrorData(err)?.code === ERROR_CODES.AI_LAST_REQUEST_HELD;
     const followProgress = () => {
@@ -551,6 +558,7 @@ export default function InfiniteScrollPage() {
               aiPausedRef.current = true;
               if (totalShortfall > 0) setHasMore(false);
               setPausedNotice(typeof errorDataMessage === "string" ? errorDataMessage : ERROR_MESSAGES.AI_BUDGET_PAUSED);
+              setPausedByBudget(errorCode === ERROR_CODES.AI_BUDGET_PAUSED);
               toast.info(typeof errorDataMessage === "string" ? errorDataMessage : ERROR_MESSAGES.AI_BUDGET_PAUSED);
             } else if (dbQuestions.length === 0) {
               if (isFirstPull) setLoadError("Couldn't load questions.");
@@ -738,6 +746,7 @@ export default function InfiniteScrollPage() {
             aiPausedRef.current = true;
             setHasMore(false);
             setPausedNotice(typeof errorDataMessage === "string" ? errorDataMessage : ERROR_MESSAGES.AI_BUDGET_PAUSED);
+            setPausedByBudget(errorCode === ERROR_CODES.AI_BUDGET_PAUSED);
             toast.info(typeof errorDataMessage === "string" ? errorDataMessage : ERROR_MESSAGES.AI_BUDGET_PAUSED);
           } else if (dbQuestions.length === 0) {
             // Generic AI failure and no DB questions — reset seen IDs so
@@ -838,6 +847,21 @@ export default function InfiniteScrollPage() {
     }
   }, [questions.length, hasMore, loadMoreQuestions]);
 
+  // When the person's balance goes up (credits bought in another tab, the free cycle resetting),
+  // read-ahead held back for their last request may go on: clear the hold and look again.
+  const requestsLeftNow = requestsLeftOf(currentUser);
+  const lastRequestsLeftRef = useRef<number | null>(null);
+  const [balanceRaises, setBalanceRaises] = useState(0);
+  useEffect(() => {
+    const previous = lastRequestsLeftRef.current;
+    lastRequestsLeftRef.current = requestsLeftNow;
+    if (previous === null || requestsLeftNow === null || requestsLeftNow <= previous) return;
+    if (!heldLastRequestRef.current) return;
+    heldLastRequestRef.current = false;
+    prefetchedAtLengthRef.current = 0;
+    setBalanceRaises((count) => count + 1);
+  }, [requestsLeftNow]);
+
   // Prefetch: start the next load while the reader still has a few cards left.
   const loadMoreQuestionsRef = useRef(loadMoreQuestions);
   loadMoreQuestionsRef.current = loadMoreQuestions;
@@ -849,7 +873,7 @@ export default function InfiniteScrollPage() {
     if (remaining > PREFETCH_WHEN_REMAINING || prefetchedAtLengthRef.current === questions.length) return;
     prefetchedAtLengthRef.current = questions.length;
     void loadMoreQuestionsRef.current("prefetch");
-  }, [activeQuestion, questions, hasMore]);
+  }, [activeQuestion, questions, hasMore, balanceRaises]);
 
   useEffect(() => {
     if (allStylesBlocked || allTonesBlocked) {
@@ -1076,8 +1100,12 @@ export default function InfiniteScrollPage() {
   const aiLeft = user.isSignedIn && typeof currentUser?.aiLimit === "number" && Number.isFinite(currentUser.aiLimit)
     ? Math.max(0, currentUser.aiLimit - (currentUser.aiUsage?.count ?? 0))
     : null;
-  const aiRunningLow = aiLeft !== null && aiLeft > 0 && typeof currentUser?.aiLimit === "number"
-    && aiLeft <= Math.max(3, currentUser.aiLimit * 0.2);
+  // Bought credits count too: they are used once the free ones are, so the warning is on the
+  // two together.
+  const aiCredits = Math.max(0, currentUser?.aiCredits ?? 0);
+  const aiTotalLeft = aiLeft === null ? null : aiLeft + aiCredits;
+  const aiRunningLow = aiTotalLeft !== null && aiTotalLeft > 0 && typeof currentUser?.aiLimit === "number"
+    && aiTotalLeft <= Math.max(3, currentUser.aiLimit * 0.2);
   const aiResetsOn = currentUser?.aiUsage?.cycleStart === undefined
     ? null
     : new Date(currentUser.aiUsage.cycleStart + AI_USAGE_CYCLE_MS).toLocaleDateString(undefined, { month: "long", day: "numeric" });
@@ -1273,8 +1301,9 @@ export default function InfiniteScrollPage() {
               role="status"
               className="mx-auto w-fit max-w-md rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-center text-sm font-medium text-foreground"
             >
-              {aiLeft === 1 ? "1 AI generation left" : `${aiLeft} AI generations left`} this cycle. New questions and Remix use them
-              {aiResetsOn ? `; more arrive on ${aiResetsOn}.` : "."}
+              {aiTotalLeft === 1 ? "1 AI generation left" : `${aiTotalLeft} AI generations left`}
+              {aiCredits > 0 ? "" : " this cycle"}. New questions and Remix use them
+              {aiResetsOn ? `; more ${aiCredits > 0 ? "free ones " : ""}arrive on ${aiResetsOn}.` : "."}
             </p>
           )}
 
@@ -1495,7 +1524,10 @@ export default function InfiniteScrollPage() {
           )}
 
           {pausedNotice && !hasMore && !isLoading && (
-            <AiLimitNotice title="New questions are paused" description={`${pausedNotice} The questions already here are still yours to browse.`} />
+            <AiLimitNotice title="New questions are paused" description={`${pausedNotice} The questions already here are still yours to browse.`}>
+              {/* With credits left and still paused, the paid budget is spent too, so a pack wouldn't help today. */}
+              {pausedByBudget && (currentUser?.aiCredits ?? 0) <= 0 && <PackOffer surface="feed" />}
+            </AiLimitNotice>
           )}
 
           {(showAuthCTA || showAiLimitNotice || (pausedNotice && !hasMore)) && !isLoading && !hasAnchorFilters && questions.length > 0 && (

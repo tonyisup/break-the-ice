@@ -780,10 +780,48 @@ describe('InfiniteScrollPage', () => {
     await waitFor(() => expect(info).toHaveBeenCalledWith(ERROR_MESSAGES.AI_BUDGET_PAUSED));
     expect(screen.queryByText('Generation Limit Reached')).toBeNull();
     // Extended by the ship coverage audit (Claude Fable 5.2), pass 1.
-    // Value: protects=the paused notice shows without the pack offer, since a pack would not lift the daily pause; fails_when=the offer moves into AiLimitNotice itself or is rendered for the paused state; why_new=only the limit card's offer was asserted; seam=none; no_claim=the real PackOffer (mocked here)
+    // Value: protects=the paused notice offers a pack to a person with no credits, since credits are spent while the free budget is paused; fails_when=the offer is left out of the paused notice; why_new=PR review: a pack does lift the free pause for its buyer; seam=none; no_claim=the real PackOffer (mocked here)
     expect(screen.getByText('New questions are paused')).toBeDefined();
-    expect(screen.queryByTestId('pack-offer')).toBeNull();
+    expect(screen.getByTestId('pack-offer').getAttribute('data-surface')).toBe('feed');
     expect(screen.queryByText('Load More')).toBeNull();
+  });
+
+  // Value: protects=no pack is offered to a person who still has credits when the budget pauses, since then the paid budget is spent too;
+  // fails_when=the paused notice offers a pack whatever the balance; why_new=the offer in the paused notice is new; seam=none; no_claim=the real PackOffer
+  it('offers no pack in the paused notice to a person who still has credits', async () => {
+    (useConvex as any).mockReturnValue({ query: vi.fn(), action: vi.fn().mockResolvedValue([]) });
+    (useQuery as any).mockImplementation((queryFn: any) => {
+      if (queryFn === 'getCurrentUser') return { _id: 'u1', email: 'test@example.com', aiLimit: 10, aiUsage: { count: 2 }, aiCredits: 4, isAiLimitReached: false };
+      if (queryFn === 'getStyles') return mockStyles;
+      if (queryFn === 'getTones') return mockTones;
+      return undefined;
+    });
+    const paused = new ConvexError({ code: ERROR_CODES.AI_BUDGET_PAUSED, message: ERROR_MESSAGES.AI_BUDGET_PAUSED });
+    (useAction as any).mockReturnValue(vi.fn().mockRejectedValue(paused));
+    vi.spyOn(toast, 'info').mockImplementation(() => 0);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    render(<InfiniteScrollPage />);
+
+    expect(await screen.findByText('New questions are paused')).toBeDefined();
+    expect(screen.queryByTestId('pack-offer')).toBeNull();
+  });
+
+  // Value: protects=the low-balance warning counts free use and credits together; fails_when=any credit hides the warning, or credits are left out of the count;
+  // why_new=PR review; seam=none; no_claim=the Header's own allowance
+  it('warns when free use and credits together run low', async () => {
+    (useConvex as any).mockReturnValue({ query: vi.fn(), action: vi.fn().mockResolvedValue([]) });
+    (useAction as any).mockReturnValue(vi.fn().mockResolvedValue([]));
+    (useQuery as any).mockImplementation((queryFn: any) => {
+      if (queryFn === 'getCurrentUser') return { _id: 'u1', email: 'test@example.com', aiLimit: 20, aiUsage: { count: 19 }, aiCredits: 1, isAiLimitReached: false };
+      if (queryFn === 'getStyles') return mockStyles;
+      if (queryFn === 'getTones') return mockTones;
+      return undefined;
+    });
+
+    render(<InfiniteScrollPage />);
+
+    expect(await screen.findByText(/^2 AI generations left\. New questions and Remix use them/)).toBeDefined();
   });
 
   it('shows the rate-limit message from the server when a person is making too many AI requests', async () => {
@@ -802,6 +840,8 @@ describe('InfiniteScrollPage', () => {
 
     await waitFor(() => expect(info).toHaveBeenCalledWith(ERROR_MESSAGES.AI_RATE_LIMITED));
     expect(screen.queryByText('Generation Limit Reached')).toBeNull();
+    // A pack doesn't lift a rate limit.
+    expect(screen.queryByTestId('pack-offer')).toBeNull();
   });
 
   it('proactively shows the limit notice if isAiLimitReached is true and DB is empty', async () => {
@@ -1100,6 +1140,64 @@ describe('InfiniteScrollPage', () => {
       await waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
       await waitFor(() => expect(screen.getAllByTestId('modern-question-card')).toHaveLength(15));
     });
+    // Value: protects=a person whose last free request is left but who has bought credits keeps reading ahead;
+    // fails_when=the page's requestsLeft stops counting aiCredits, so the feed holds back read-ahead as if it were the last request;
+    // why_new=the last-request tests only cover a person with no credits; seam=none; no_claim=the server's own AI_LAST_REQUEST_HELD check
+    it('reads ahead with the last free request when bought credits are left too', async () => {
+      const showCard = observeViews();
+      (useQuery as any).mockImplementation((queryFn: any) => {
+        if (queryFn === 'getStyles') return mockStyles;
+        if (queryFn === 'getTones') return mockTones;
+        if (queryFn === 'getCurrentUser') {
+          return { _id: 'u1', email: 'test@example.com', aiLimit: 10, aiUsage: { count: 9 }, aiCredits: 3, isAiLimitReached: false };
+        }
+        return undefined;
+      });
+      const action = vi.fn()
+        .mockResolvedValueOnce(tenQuestions)
+        .mockResolvedValue([]);
+      (useConvex as any).mockReturnValue({ query: vi.fn(), action });
+      const generate = vi.fn().mockResolvedValue(generatedBatch);
+      (useAction as any).mockReturnValue(generate);
+
+      render(<InfiniteScrollPage />);
+      await waitFor(() => expect(screen.getAllByTestId('modern-question-card')).toHaveLength(10));
+
+      showCard('db-6');
+      await waitFor(() => expect(generate).toHaveBeenCalledWith(expect.objectContaining({ ahead: true })));
+    });
+
+    // Value: protects=read-ahead held back for the last request goes on once the balance goes up (credits bought elsewhere);
+    // fails_when=the hold stays until the reader presses Load More; why_new=PR review; seam=none; no_claim=how the balance went up
+    it('reads ahead again once the balance goes up after the last request was held', async () => {
+      const showCard = observeViews();
+      let credits = 0;
+      (useQuery as any).mockImplementation((queryFn: any) => {
+        if (queryFn === 'getStyles') return mockStyles;
+        if (queryFn === 'getTones') return mockTones;
+        if (queryFn === 'getCurrentUser') {
+          return { _id: 'u1', email: 'test@example.com', aiLimit: 10, aiUsage: { count: 9 }, aiCredits: credits, isAiLimitReached: false };
+        }
+        return undefined;
+      });
+      const action = vi.fn()
+        .mockResolvedValueOnce(tenQuestions)
+        .mockResolvedValue([]);
+      (useConvex as any).mockReturnValue({ query: vi.fn(), action });
+      const generate = vi.fn().mockResolvedValue(generatedBatch);
+      (useAction as any).mockReturnValue(generate);
+
+      const { rerender } = render(<InfiniteScrollPage />);
+      await waitFor(() => expect(screen.getAllByTestId('modern-question-card')).toHaveLength(10));
+      showCard('db-6');
+      await waitFor(() => expect(action).toHaveBeenCalledTimes(2));
+      expect(generate).not.toHaveBeenCalled();
+
+      credits = 25;
+      rerender(<InfiniteScrollPage />);
+      await waitFor(() => expect(generate).toHaveBeenCalledWith(expect.objectContaining({ ahead: true })));
+    });
+
     // Lays the page out so the reader is `fromEnd` px above the end of a 5,000 px feed.
     const scrollTo = (fromEnd: number) => {
       Object.defineProperty(document.documentElement, 'offsetHeight', { configurable: true, value: 5000 });
