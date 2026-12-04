@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { VercelRequest, VercelResponse } from "@vercel/node";
+import type { VercelRequest, VercelResponse } from "./_lib/vercel";
 import { api } from "../convex/_generated/api.js";
 import { occasionSlugFromPath } from "../src/config/routeMetadata.js";
 import { normalizePagePath, renderPageResponse, type OccasionLookup } from "./_pageMetadata.js";
