@@ -1,4 +1,4 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { VercelRequest, VercelResponse } from "./_lib/vercel";
 import { ImageResponse } from '@vercel/og';
 import React from 'react';
 import { ConvexHttpClient } from 'convex/browser';

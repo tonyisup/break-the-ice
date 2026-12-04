@@ -2,6 +2,19 @@
 
 All notable changes to Break the Ice are recorded here.
 
+## [0.14.1.0] - 2026-12-04
+
+### Changed
+- Routine dependency security updates. React Router, Vite, Vitest, PostCSS and typescript-eslint move to their latest patch releases, and the lockfile picks up patched versions of the packages they pull in. Nothing changes for people using the app.
+- `npm run dev` now runs on npm-run-all2, the maintained fork of npm-run-all. The command is the same.
+- The share-image, question, page and sitemap functions now type their requests and responses with a small local file instead of the `@vercel/node` package. That package was only used for types, and removing it drops about 130 packages from the install.
+- The package.json overrides now use version ranges instead of exact pins, so later patch releases install without another override change.
+
+### Added
+- Tests for the share-image and question functions. They check that requests with missing parameters are rejected and that a real PNG renders.
+
+**Not changed:** `@vercel/og` stays at 0.8.6. Versions 1.0.2 and later don't load in Node, so the share images would break.
+
 ## [0.14.0.0] - 2026-11-30
 
 ### Added

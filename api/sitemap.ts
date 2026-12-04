@@ -1,4 +1,4 @@
-import type { VercelRequest, VercelResponse } from "@vercel/node";
+import type { VercelRequest, VercelResponse } from "./_lib/vercel";
 import { api } from "../convex/_generated/api.js";
 import { renderSitemap } from "./_sitemap.js";
 import { convexClient, withTimeout } from "./_lib/convex.js";
