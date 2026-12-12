@@ -20,6 +20,7 @@ import {
   Moon,
   Sun,
   Computer,
+  Info,
   LogIn,
   LogOut,
 } from "@/components/ui/icons/icons";
@@ -166,6 +167,13 @@ export function UserMenu({
             </DropdownMenuSubContent>
           </DropdownMenuPortal>
         </DropdownMenuSub>
+
+        <DropdownMenuItem asChild className="min-h-10 cursor-pointer rounded-lg">
+          <Link to="/about" className="flex w-full items-center">
+            <Info className="mr-2 h-4 w-4" />
+            <span>About</span>
+          </Link>
+        </DropdownMenuItem>
 
         <Authenticated>
           <DropdownMenuItem

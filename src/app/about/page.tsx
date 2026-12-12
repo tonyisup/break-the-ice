@@ -34,6 +34,13 @@ export default function AboutPage() {
             <Link to="/contact">contact page</Link>—or use the feedback button when you’re signed in.
           </p>
         </section>
+        <section>
+          <h2>The fine print.</h2>
+          <p>
+            Read the <Link to="/privacy">Privacy Policy</Link> for what’s collected and why, and the{" "}
+            <Link to="/terms">Terms of Service</Link> for the rules, including credit pack refunds.
+          </p>
+        </section>
       </div>
     </PlaceholderPage>
   );

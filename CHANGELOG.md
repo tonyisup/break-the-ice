@@ -6,6 +6,8 @@ All notable changes to Break the Ice are recorded here.
 
 ### Added
 - The Terms page says how credit pack refunds work: an unused pack can be refunded in full within 14 days, a pack with used credits can't be unless the law requires it, and requests go to Link support. It also says that Stripe, the merchant of record, may approve refunds under its own policy.
+- The account menu has an About link, signed in or out. Before, signed-in people could only find it in the list at the bottom of Settings.
+- The About page links to the Privacy Policy and the Terms of Service.
 
 ## [0.14.1.0] - 2026-12-04
 
