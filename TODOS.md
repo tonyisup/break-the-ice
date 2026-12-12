@@ -120,18 +120,6 @@
 **Priority:** P1
 **Depends on:** Stripe Managed Payments approval
 
-### Add a refund line to the Terms page
-
-**What:** Say in `src/app/terms/page.tsx` how credit-pack refunds work (window, unused credits only or not, how to ask).
-
-**Why:** Buyers should have a stated policy, and it gives the owner something to point to in a dispute. It is the owner's policy call, so it was not written for them.
-
-**Context:** Deferred from plan: ~/.gstack/projects/tonyisup-break-the-ice/t3-stripe-ai-pack-payments-eng-review-20261129-122524.md (Interface: "terms refund line"). Stripe is merchant of record, so check its Managed Payments terms first.
-
-**Effort:** S
-**Priority:** P1
-**Depends on:** Owner's refund policy
-
 ### Say the right thing on /credits for a lost dispute or a refund that took nothing back
 
 **What:** The "on hold" text says credits are paused until the dispute is settled, which is wrong once it is lost; the "refunded" text says credits were taken back, which is wrong for a purchase saved for review or one whose credits were already spent.

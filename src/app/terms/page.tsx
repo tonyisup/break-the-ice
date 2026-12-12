@@ -52,7 +52,26 @@ export default function TermsOfServicePage() {
         </section>
 
         <section>
-          <h2 className="text-xl font-semibold mb-2">7. Changes to Terms</h2>
+          <h2 className="text-xl font-semibold mb-2">7. Credit Packs & Refunds</h2>
+          <p>
+            Unused packs can be refunded in full within 14 days of purchase. Once you've used any credits from a pack, it can't be refunded, except where the law requires it.
+          </p>
+          <p className="mt-2">
+            Stripe is the merchant of record for credit packs, and your receipt shows them as sold through Link, a Stripe service. Stripe may also approve refunds under its own policy. To ask for a refund, contact{" "}
+            <a
+              href="https://support.link.com/topics/sold-through-link"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline underline-offset-4"
+            >
+              Link support
+            </a>
+            . Credits from a refunded pack are removed from your account.
+          </p>
+        </section>
+
+        <section>
+          <h2 className="text-xl font-semibold mb-2">8. Changes to Terms</h2>
           <p>
             We may update these Terms from time to time. Your continued use of the application after changes are posted constitutes your acceptance of the new Terms.
           </p>
