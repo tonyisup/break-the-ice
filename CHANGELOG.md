@@ -2,6 +2,11 @@
 
 All notable changes to Break the Ice are recorded here.
 
+## [0.14.2.0] - 2026-12-11
+
+### Added
+- The Terms page says how credit pack refunds work: an unused pack can be refunded in full within 14 days, a pack with used credits can't be unless the law requires it, and requests go to Link support. It also says that Stripe, the merchant of record, may approve refunds under its own policy.
+
 ## [0.14.1.0] - 2026-12-04
 
 ### Changed
