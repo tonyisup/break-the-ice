@@ -325,10 +325,11 @@ export const useConvexStorageContext = (
   const questionHistory = questionHistoryQuery ?? [];
 
   const settings = useQuery(api.core.userSettings.getSettings, {});
+  const [savedListsReady, setSavedListsReady] = useState(false);
   const [likedQuestions, setLikedQuestions] = useState<Id<"questions">[]>([]);
   const [hiddenQuestions, setHiddenQuestions] = useState<Id<"questions">[]>([]);
-  const [localHiddenStyles, setLocalHiddenStyles] = useState<Id<"styles">[]>([]);
-  const [localHiddenTones, setLocalHiddenTones] = useState<Id<"tones">[]>([]);
+  const [, setLocalHiddenStyles] = useState<Id<"styles">[]>([]);
+  const [, setLocalHiddenTones] = useState<Id<"tones">[]>([]);
   const [defaultStyle, setDefaultStyle] = useState<string | undefined>(
     undefined,
   );
@@ -413,11 +414,13 @@ export const useConvexStorageContext = (
   ]);
 
   useEffect(() => {
+    // Consumers must not start a deck between receiving settings and applying the lists.
+    setSavedListsReady(settings !== undefined);
     if (settings) {
       setLikedQuestions(settings.likedQuestions ?? []);
       setHiddenQuestions(settings.hiddenQuestions ?? []);
-      setLocalHiddenStyles(settings.hiddenStyles as Id<"styles">[] ?? []);
-      setLocalHiddenTones(settings.hiddenTones as Id<"tones">[] ?? []);
+      setLocalHiddenStyles(settings.hiddenStyles ?? []);
+      setLocalHiddenTones(settings.hiddenTones ?? []);
       setDefaultStyle(settings.defaultStyle);
       setDefaultTone(settings.defaultTone);
     } else if (settings === null) {
@@ -565,7 +568,7 @@ export const useConvexStorageContext = (
     },
     storageLimitBehavior: "replace",
     setStorageLimitBehavior: () => { }, // No-op for authenticated users
-    savedListsLoading: settings === undefined,
+    savedListsLoading: settings === undefined || !savedListsReady,
     questionHistoryLoading: questionHistoryQuery === undefined,
     likedLimit: Infinity,
     hiddenLimit: Infinity,

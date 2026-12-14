@@ -2,6 +2,15 @@
 
 All notable changes to Break the Ice are recorded here.
 
+## [0.15.0.0] - 2026-12-14
+
+### Added
+- Swipe right to save a question or left to pass in an Occasion. Use Next to move on without voting, Undo to take back a choice, and Shuffle again to replay the deck.
+- Switch between Deck and Scroll without losing your place. Touch devices start in Deck and desktops start in Scroll. Your next visit uses the view you chose.
+
+### Changed
+- Likes and shares help shape the questions you see in the main feed, including the styles and tones of new AI questions. The feed still makes room for surprises. Passing in an Occasion leaves your main feed alone.
+
 ## [0.14.3.0] - 2026-12-14
 
 ### Fixed

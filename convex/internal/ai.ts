@@ -50,7 +50,7 @@ export const populateMissingEmbeddings = internalAction({
 export const populateMissingStyleEmbeddings = internalAction({
 	args: {},
 	returns: v.null(),
-	handler: async (ctx, args) => {
+	handler: async (ctx) => {
 		const styles = await ctx.runQuery(internal.internal.styles.getStylesWithMissingEmbeddings);
 		let stylesProcessed = 0;
 		const stylesMissingEmbeddings = styles.length;
@@ -79,7 +79,7 @@ export const populateMissingStyleEmbeddings = internalAction({
 export const populateMissingToneEmbeddings = internalAction({
 	args: {},
 	returns: v.null(),
-	handler: async (ctx, args) => {
+	handler: async (ctx) => {
 		const tones = await ctx.runQuery(internal.internal.tones.getTonesWithMissingEmbeddings);
 		let tonesProcessed = 0;
 		const tonesMissingEmbeddings = tones.length;
@@ -244,11 +244,10 @@ export const generateNightlyQuestionPool = internalAction({
 
 		if (usersWithLowUnseenCount.length > 3) {
 			// Get all styles/tones when many users need questions
-			// Using type assertion to Doc since api core queries might strip optional fields
 			const stylesResp = await ctx.runQuery(api.core.styles.getStyles, {});
 			const tonesResp = await ctx.runQuery(api.core.tones.getTones, {});
-			styles = stylesResp as Array<Doc<"styles">>;
-			tones = tonesResp as Array<Doc<"tones">>;
+			styles = stylesResp;
+			tones = tonesResp;
 		} else {
 			// Aggregate visible styles/tones for specific users with low counts
 			const allUserStyles = await Promise.all(
@@ -263,8 +262,8 @@ export const generateNightlyQuestionPool = internalAction({
 			);
 
 			// Flatten and de-duplicate by ID to ensure we generate variety across all targeted users
-			styles = Array.from(new Map((allUserStyles.flat() as Doc<"styles">[]).map((s: Doc<"styles">) => [s._id, s])).values());
-			tones = Array.from(new Map((allUserTones.flat() as Doc<"tones">[]).map((t: Doc<"tones">) => [t._id, t])).values());
+			styles = Array.from(new Map(allUserStyles.flat().map((s) => [s._id, s])).values());
+			tones = Array.from(new Map(allUserTones.flat().map((t) => [t._id, t])).values());
 		}
 		const topic = await ctx.runQuery(internal.internal.topics.getTopCurrentTopic, {});
 
@@ -431,12 +430,15 @@ export const generateAIQuestionForUser = internalAction({
 			: (await ctx.runQuery(internal.internal.styles.getRandomStyleForUserId, {
 				userId: user._id,
 				seed: selectionSeed,
+				personalize: args.purpose !== "newsletter",
 			}));
 		const tone = args.anchoredToneId
 			? await (ctx.runQuery(internal.internal.generation.getActiveTaxonomyById, { table: "tones", id: args.anchoredToneId }) as Promise<Doc<"tones"> | null>)
 			: (await ctx.runQuery(internal.internal.tones.getRandomToneForUserId, {
 				userId: user._id,
-				seed: selectionSeed,
+				// Independent draws avoid pairing the same style and tone on every feed request.
+				seed: args.purpose === "feed" && args.seed === undefined ? Math.random() : selectionSeed,
+				personalize: args.purpose !== "newsletter",
 			}));
 		const topic = args.topicId
 			? await (ctx.runQuery(internal.internal.generation.getActiveTaxonomyById, { table: "topics", id: args.topicId }) as Promise<Doc<"topics"> | null>)
@@ -473,7 +475,7 @@ export const generateAIQuestionForUser = internalAction({
 				batchSize: count,
 				excludedQuestions: [...recentlySeen, ...blockedQuestions],
 				requestStartedAt,
-				onStage: progress?.stage,
+				onStage: progress ? stage => progress.stage(stage) : undefined,
 				...(source === "credit" ? { spendClass: "paid" as const } : {}),
 			});
 			const questions = result.questions as (Doc<"questions"> | null)[];

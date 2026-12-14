@@ -119,12 +119,14 @@ async function getNextRandomQuestionsInternal(
 		hiddenStyles?: Id<"styles">[];
 		hiddenTones?: Id<"tones">[];
 		randomSeed?: number;
+		sessionId?: string;
 		anchoredStyleId?: Id<"styles">;
 		anchoredToneId?: Id<"tones">;
 		anchoredTopicId?: Id<"topics">;
 	}
 ): Promise<{
 	questions: any[];
+	personalized?: boolean;
 	anchoredMatchCount: number;
 	targetAnchoredCount: number;
 }> {
@@ -155,23 +157,13 @@ async function getNextRandomQuestionsInternal(
 		});
 	}
 
-	// Fetch and shuffle the unanchored feed candidate pool.
-	const candidates = await ctx.runQuery(internal.internal.questions.getRandomQuestionsInternal, {
-		count,
-		seen,
-		hidden,
-		hiddenStyles,
-		hiddenTones,
-		anchoredStyleId,
-		anchoredToneId,
-		anchoredTopicId,
+	const batch = await ctx.runQuery(internal.internal.questions.selectFeedBatch, {
+		count, seen, hidden, hiddenStyles, hiddenTones, randomSeed,
+		sessionId: args.sessionId,
 	});
 
-	const results = [...candidates];
-	shuffleArray(results, randomSeed);
-
 	return {
-		questions: results.slice(0, count),
+		...batch,
 		anchoredMatchCount: 0,
 		targetAnchoredCount: 0,
 	};
@@ -186,12 +178,14 @@ export const getNextRandomQuestions = action({
 		hiddenTones: v.optional(v.array(v.id("tones"))),
 		...ignoredWorkspaceArg,
 		randomSeed: v.optional(v.float64()),
+		sessionId: v.optional(v.string()),
 		anchoredStyleId: v.optional(v.id("styles")),
 		anchoredToneId: v.optional(v.id("tones")),
 		anchoredTopicId: v.optional(v.id("topics")),
 	},
 	returns: v.object({
 		questions: v.array(v.any()),
+		personalized: v.optional(v.boolean()),
 		anchoredMatchCount: v.number(),
 		targetAnchoredCount: v.number(),
 	}),

@@ -16,6 +16,10 @@ import { collapseFeedCard } from "@/components/hidden-card-notice/collapseFeedCa
 import { ctaHolderId, keepCtasInPlace, type CtaAnchors } from "./feedCtaAnchors";
 import { ActiveFilterChips, FeedFilterBar, type FeedFilterKey, type FeedFilterOption } from "@/components/filter-controls/FeedFilterBar";
 import { OccasionPickerBar } from "@/components/filter-controls/OccasionPickerBar";
+import { DeckViewToggle, SwipeDeck, type SwipeInteractionPayload } from "@/components/swipe-deck";
+import { useDeckViewMode, type OccasionViewMode } from "@/hooks/useDeckViewMode";
+import type { QuestionQueueSeed, QuestionQueueSource } from "@/hooks/useQuestionQueue";
+import { createClientId } from "@/lib/id";
 import { OccasionIcon } from "@/components/OccasionIcon";
 import type { OccasionSummary } from "@/config/occasions";
 import type { ItemDetails } from "@/components/item-detail-drawer/item-detail-drawer";
@@ -110,6 +114,9 @@ export default function InfiniteScrollPage() {
 
   const {
     likedQuestions,
+    savedListsLoading,
+    setLikedQuestions,
+    setHiddenQuestions,
     addLikedQuestion,
     removeLikedQuestion,
     removeHiddenQuestion,
@@ -123,7 +130,13 @@ export default function InfiniteScrollPage() {
     removeHiddenTone,
     addQuestionToHistory,
     sessionId: localSessionId,
+    hasConsented,
+    likedLimit,
+    hiddenLimit,
+    storageLimitBehavior,
   } = useStorageContext();
+
+  const { mode: occasionViewMode, setMode: setOccasionViewMode } = useDeckViewMode();
 
   const [questions, setQuestions] = useState<Doc<"questions">[]>([]);
   const [seenIds, setSeenIds] = useState<Set<Id<"questions">>>(new Set());
@@ -149,7 +162,7 @@ export default function InfiniteScrollPage() {
   const [activeQuestion, setActiveQuestion] = useState<Doc<"questions"> | null>(null);
   // Questions hidden a moment ago: each shows an Undo notice in place of its card until its
   // countdown ends, then leaves the feed. The value records whether the hide also unliked it.
-  const [pendingHides, setPendingHides] = useState<Record<string, { wasLiked: boolean }>>({});
+  const [pendingHides, setPendingHides] = useState<Record<string, { wasLiked: boolean; eventId: string; position: number }>>({});
   const [ctaAnchors, setCtaAnchors] = useState<CtaAnchors>({});
   const collapsingCards = useRef(new Set<() => void>());
   const currentUser = useQuery(api.core.users.getCurrentUser, {});
@@ -161,14 +174,15 @@ export default function InfiniteScrollPage() {
   const interactionStats = useQuery(api.core.users.getUserInteractionStats, {});
   const dismissRefineCTA = useMutation(api.core.users.dismissRefineCTA);
   const recordAnalytics = useMutation(api.core.questions.recordAnalytics);
+  const recordQuestionInteraction = useMutation(api.core.interactions.recordQuestionInteraction);
 
   const stylesMap = useMemo(() => {
     const map = new Map<string, Doc<"styles">>();
     if (!allStyles) return map;
     allStyles.forEach(s => {
-      map.set(s.id, s as unknown as Doc<"styles">);
-      map.set(s.slug, s as unknown as Doc<"styles">);
-      map.set(s._id, s as unknown as Doc<"styles">);
+      map.set(s.id, s);
+      map.set(s.slug, s);
+      map.set(s._id, s);
     });
     return map;
   }, [allStyles]);
@@ -177,9 +191,9 @@ export default function InfiniteScrollPage() {
     const map = new Map<string, Doc<"tones">>();
     if (!allTones) return map;
     allTones.forEach(t => {
-      map.set(t.id, t as unknown as Doc<"tones">);
-      map.set(t.slug, t as unknown as Doc<"tones">);
-      map.set(t._id, t as unknown as Doc<"tones">);
+      map.set(t.id, t);
+      map.set(t.slug, t);
+      map.set(t._id, t);
     });
     return map;
   }, [allTones]);
@@ -326,9 +340,10 @@ export default function InfiniteScrollPage() {
   const aiPausedRef = useRef(false);
   const activeQuestionRef = useRef<Doc<"questions"> | null>(null);
   const startTimeRef = useRef<number>(Date.now());
+  const isOccasionDeckModeRef = useRef(false);
 
   useEffect(() => {
-
+    if (isOccasionDeckModeRef.current) return;
 
     // Update refs for the new active question
     activeQuestionRef.current = activeQuestion;
@@ -336,6 +351,7 @@ export default function InfiniteScrollPage() {
 
     // Cleanup function to record the last question when component unmounts
     return () => {
+      if (isOccasionDeckModeRef.current) return;
       if (activeQuestionRef.current) {
         const duration = Date.now() - startTimeRef.current;
         void recordAnalytics({
@@ -368,6 +384,65 @@ export default function InfiniteScrollPage() {
   }, [allTones, hiddenTones]);
 
   const isDarkTheme = effectiveTheme === "dark";
+  const isOccasionDeckMode = Boolean(
+    activeOccasion && occasionViewMode === "deck" && !allStylesBlocked && !allTonesBlocked,
+  );
+  isOccasionDeckModeRef.current = isOccasionDeckMode;
+  const deckInstanceId = `${activeOccasionSlug}:${user.userId ?? "guest"}`;
+  const [deckSeed, setDeckSeed] = useState<QuestionQueueSeed | null>(null);
+  const [deckActiveQuestion, setDeckActiveQuestion] = useState<Doc<"questions"> | null>(null);
+  const occasionRemainingRef = useRef<number | null>(null);
+  const deckSnapshotRef = useRef<{
+    slug: string | null;
+    items: Doc<"questions">[];
+    cursor: number;
+    hasMore: boolean;
+    remaining: number | null;
+  } | null>(null);
+  const pendingScrollTargetIdRef = useRef<Id<"questions"> | null>(null);
+  const scrollDeckRunIdRef = useRef<string>(createClientId());
+  const scrollReplayRef = useRef(false);
+  const scrollImpressionsRef = useRef<Set<string>>(new Set());
+
+  const logQuestionInteraction = useCallback(
+    (payload: {
+      eventId?: string;
+      deckRunId: string;
+      questionId: Id<"questions">;
+      surface: "occasion" | "feed";
+      occasionSlug?: string;
+      uiMode: OccasionViewMode;
+      inputMethod: "gesture" | "button" | "keyboard" | "system";
+      action: "impression" | "like" | "unlike" | "pass" | "next" | "hide" | "share" | "undo";
+      position: number;
+      dwellMs?: number;
+      reversesEventId?: string;
+      deckSize?: number;
+      isReplay?: boolean;
+    }) => {
+      // Signed-in events are attributed to the account; anonymous events wait for analytics consent.
+      if (!user.isSignedIn && (!hasConsented || !localSessionId)) return;
+      void Promise.resolve(
+        recordQuestionInteraction({
+          eventId: payload.eventId ?? createClientId(),
+          sessionId: user.isSignedIn ? undefined : localSessionId,
+          deckRunId: payload.deckRunId,
+          questionId: payload.questionId,
+          surface: payload.surface,
+          occasionSlug: payload.occasionSlug,
+          uiMode: payload.uiMode,
+          inputMethod: payload.inputMethod,
+          action: payload.action,
+          position: payload.position,
+          dwellMs: payload.dwellMs,
+          reversesEventId: payload.reversesEventId,
+          deckSize: payload.deckSize,
+          isReplay: payload.isReplay,
+        }),
+      ).catch((error) => console.error("Error recording question interaction:", error));
+    },
+    [user.isSignedIn, hasConsented, localSessionId, recordQuestionInteraction],
+  );
 
 
 
@@ -465,7 +540,9 @@ export default function InfiniteScrollPage() {
         const batch = (deck?.questions ?? []) as Doc<"questions">[];
         timing.libraryMs = performance.now() - loadStartedAt;
         timing.libraryCount = batch.length;
-        appendQuestions(isFirstPull ? [...batch].sort(compareByTextLength) : batch);
+        occasionRemainingRef.current = deck ? deck.remaining : 0;
+        // Skip length-sorting on occasion decks so scroll and deck modes stay unbiased.
+        appendQuestions(batch);
         if (!deck || deck.remaining === 0) setHasMore(false);
         return;
       }
@@ -600,7 +677,7 @@ export default function InfiniteScrollPage() {
 
 
       // 1. Try to get from DB
-      const feedBatch = await convex.action(api.core.questions.getNextRandomQuestions, {
+      const feedArgs = {
         count: BATCH_SIZE,
         seen: Array.from(seenIds), // Pass currently seen IDs to avoid duplicates
         hidden: hiddenQuestions,
@@ -610,6 +687,17 @@ export default function InfiniteScrollPage() {
         anchoredStyleId: anchoredStyleId ?? undefined,
         anchoredToneId: anchoredToneId ?? undefined,
         anchoredTopicId: anchoredTopicId ?? undefined,
+      };
+      const sessionId = !user.isSignedIn && hasConsented ? localSessionId : undefined;
+      const loadFeed = (args: typeof feedArgs & { sessionId?: string }) =>
+        convex.action(api.core.questions.getNextRandomQuestions, args);
+      const feedBatch = await loadFeed({ ...feedArgs, sessionId }).catch((error: unknown) => {
+        // The frontend can deploy before the protected Convex rollout. Retry only
+        // when the old validator rejects the new field, before the action ran.
+        if (sessionId && error instanceof Error && /extra field .?sessionId\b/i.test(error.message)) {
+          return loadFeed(feedArgs);
+        }
+        throw error;
       });
       const dbQuestions = Array.isArray(feedBatch) ? feedBatch : feedBatch.questions;
 
@@ -620,9 +708,9 @@ export default function InfiniteScrollPage() {
 
       const combinedQuestions = [...dbQuestions];
 
-      // The library's questions go on screen at once, on the first page too (sorted shortest
-      // first there), so reading never waits on new questions being written.
-      if (isFirstPull) combinedQuestions.sort(compareByTextLength);
+      // Keep the server's ranked order, including its exploration slots.
+      const personalized = !Array.isArray(feedBatch) && feedBatch.personalized;
+      if (isFirstPull && !personalized) combinedQuestions.sort(compareByTextLength);
       if (combinedQuestions.length > 0) {
         if (addsCards(combinedQuestions)) endStall();
         setQuestions(prev => {
@@ -819,7 +907,7 @@ export default function InfiniteScrollPage() {
         if (import.meta.env.DEV) console.debug("feed_load", properties);
       }
     }
-  }, [convex, seenIds, hiddenQuestions, hiddenStyles, hiddenTones, generateAIQuestions, user.isSignedIn, allStylesBlocked, allTonesBlocked, currentUser, hasMore, user.isLoaded, anchoredStyleId, anchoredToneId, anchoredTopicId, anchorParamsReady, occasionReady, activeOccasionSlug]);
+  }, [convex, hasConsented, localSessionId, seenIds, hiddenQuestions, hiddenStyles, hiddenTones, generateAIQuestions, user.isSignedIn, allStylesBlocked, allTonesBlocked, currentUser, hasMore, user.isLoaded, anchoredStyleId, anchoredToneId, anchoredTopicId, anchorParamsReady, occasionReady, activeOccasionSlug]);
 
   // Reset the request and its loading state together when the feed changes.
   useEffect(() => {
@@ -832,6 +920,13 @@ export default function InfiniteScrollPage() {
     atFeedEndSinceRef.current = null;
     heldLastRequestRef.current = false;
     prefetchedAtLengthRef.current = 0;
+    occasionRemainingRef.current = null;
+    deckSnapshotRef.current = null;
+    setDeckSeed(null);
+    setDeckActiveQuestion(null);
+    scrollDeckRunIdRef.current = createClientId();
+    scrollImpressionsRef.current.clear();
+    scrollReplayRef.current = false;
     setIsLoading(false);
     setProgressKey(null);
     setLoadError(null);
@@ -840,12 +935,13 @@ export default function InfiniteScrollPage() {
     setShowAiLimitNotice(false);
   }, [anchoredStyleId, anchoredToneId, anchoredTopicId, activeOccasionSlug]);
 
-  // Initial load
+  // Initial load (paused while the occasion swipe deck owns fetching).
   useEffect(() => {
+    if (isOccasionDeckMode) return;
     if (questions.length === 0 && hasMore) {
       void loadMoreQuestions("initial");
     }
-  }, [questions.length, hasMore, loadMoreQuestions]);
+  }, [isOccasionDeckMode, questions.length, hasMore, loadMoreQuestions]);
 
   // When the person's balance goes up (credits bought in another tab, the free cycle resetting),
   // read-ahead held back for their last request may go on: clear the hold and look again.
@@ -866,6 +962,7 @@ export default function InfiniteScrollPage() {
   const loadMoreQuestionsRef = useRef(loadMoreQuestions);
   loadMoreQuestionsRef.current = loadMoreQuestions;
   useEffect(() => {
+    if (isOccasionDeckMode) return;
     if (!activeQuestion || !hasMore || isLoadingRef.current) return;
     const index = questions.findIndex((question) => question._id === activeQuestion._id);
     if (index < 0) return;
@@ -873,7 +970,41 @@ export default function InfiniteScrollPage() {
     if (remaining > PREFETCH_WHEN_REMAINING || prefetchedAtLengthRef.current === questions.length) return;
     prefetchedAtLengthRef.current = questions.length;
     void loadMoreQuestionsRef.current("prefetch");
-  }, [activeQuestion, questions, hasMore, balanceRaises]);
+  }, [isOccasionDeckMode, activeQuestion, questions, hasMore, balanceRaises]);
+
+  // Count only the centered card, never a prefetched one.
+  useEffect(() => {
+    if (isOccasionDeckMode || !activeQuestion) return;
+    const position = questions.findIndex((q) => q._id === activeQuestion._id);
+    if (position < 0) return;
+    const runId = scrollDeckRunIdRef.current;
+    const key = `${runId}:${activeQuestion._id}`;
+    if (scrollImpressionsRef.current.has(key)) return;
+    scrollImpressionsRef.current.add(key);
+    logQuestionInteraction({
+      deckRunId: runId,
+      questionId: activeQuestion._id,
+      surface: activeOccasionSlug ? "occasion" : "feed",
+      occasionSlug: activeOccasionSlug ?? undefined,
+      deckSize: activeOccasionSlug && occasionRemainingRef.current !== null
+        ? questions.length + occasionRemainingRef.current : undefined,
+      isReplay: scrollReplayRef.current || undefined,
+      uiMode: "scroll",
+      inputMethod: "system",
+      action: "impression",
+      position,
+    });
+  }, [activeOccasionSlug, isOccasionDeckMode, activeQuestion, questions, logQuestionInteraction]);
+
+  // After switching Deck -> Scroll, scroll the active question card into view once mounted.
+  useEffect(() => {
+    if (isOccasionDeckMode || !pendingScrollTargetIdRef.current) return;
+    const targetId = pendingScrollTargetIdRef.current;
+    const el = cardRefs.current.get(targetId);
+    if (!el) return;
+    pendingScrollTargetIdRef.current = null;
+    el.scrollIntoView?.({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
+  }, [isOccasionDeckMode, questions, reduceMotion]);
 
   useEffect(() => {
     if (allStylesBlocked || allTonesBlocked) {
@@ -887,6 +1018,10 @@ export default function InfiniteScrollPage() {
 
   // Infinite scroll handler
   useEffect(() => {
+    if (isOccasionDeckMode) {
+      setShowTopButton(false);
+      return;
+    }
     const handleScroll = () => {
       // Increased threshold to 1000px for pre-emptive loading
       if (window.innerHeight + document.documentElement.scrollTop >= document.documentElement.offsetHeight - 1000) {
@@ -905,10 +1040,34 @@ export default function InfiniteScrollPage() {
 
     window.addEventListener('scroll', handleScroll);
     return () => window.removeEventListener('scroll', handleScroll);
-  }, [loadMoreQuestions]);
+  }, [isOccasionDeckMode, loadMoreQuestions]);
 
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const logScrollAction = (
+    questionId: Id<"questions">,
+    action: "like" | "unlike" | "hide" | "share" | "undo",
+    position = questionsRef.current.findIndex(q => q._id === questionId),
+    eventId = createClientId(),
+    reversesEventId?: string,
+  ) => {
+    if (isOccasionDeckMode || position < 0) return;
+    logQuestionInteraction({
+      eventId,
+      deckRunId: scrollDeckRunIdRef.current,
+      questionId,
+      surface: activeOccasionSlug ? "occasion" : "feed",
+      occasionSlug: activeOccasionSlug ?? undefined,
+      uiMode: "scroll",
+      inputMethod: "button",
+      action,
+      position,
+      reversesEventId,
+      dwellMs: activeQuestionRef.current?._id === questionId
+        ? Math.max(0, Date.now() - startTimeRef.current) : undefined,
+    });
   };
 
   const toggleLike = async (questionId: Id<"questions">) => {
@@ -916,6 +1075,7 @@ export default function InfiniteScrollPage() {
       const isLiked = likedQuestions.includes(questionId);
       if (isLiked) {
         removeLikedQuestion(questionId);
+        logScrollAction(questionId, "unlike");
         toast.success("Removed from Liked");
       } else {
         // If it was hidden, remove it from hidden
@@ -923,6 +1083,7 @@ export default function InfiniteScrollPage() {
           removeHiddenQuestion(questionId);
         }
         addLikedQuestion(questionId);
+        logScrollAction(questionId, "like");
         // Counting the like is separate from saving it: a failure there is not the person's problem.
         void recordAnalytics({
           questionId,
@@ -960,13 +1121,16 @@ export default function InfiniteScrollPage() {
           removeLikedQuestion(questionId);
         }
         addHiddenQuestion(questionId);
+        const scrollPosition = questionsRef.current.findIndex((q) => q._id === questionId);
+        const eventId = createClientId();
+        logScrollAction(questionId, "hide", scrollPosition, eventId);
         void recordAnalytics({
           questionId,
           event: "hidden",
           viewDuration: 0,
         });
         // The card turns into a notice with Undo and a countdown, so no toast is needed.
-        setPendingHides((previous) => ({ ...previous, [questionId]: { wasLiked } }));
+        setPendingHides((previous) => ({ ...previous, [questionId]: { wasLiked, eventId, position: scrollPosition } }));
       }
     } catch (error) {
       console.error("Error hiding question:", error);
@@ -981,7 +1145,10 @@ export default function InfiniteScrollPage() {
     });
   // Undo puts back both changes: the question is shown again, and liked again if it was.
   const undoHide = (questionId: Id<"questions">) => {
-    const wasLiked = pendingHides[questionId]?.wasLiked;
+    const pending = pendingHides[questionId];
+    if (!pending) return;
+    const { wasLiked, position, eventId } = pending;
+    logScrollAction(questionId, "undo", position, createClientId(), eventId);
     removeHiddenQuestion(questionId);
     if (wasLiked) addLikedQuestion(questionId);
     forgetPendingHide(questionId);
@@ -1118,6 +1285,224 @@ export default function InfiniteScrollPage() {
     interactionStats.totalLikes === 0 &&
     !interactionStats.dismissedRefineCTA;
 
+  const isStorageLoaded =
+    hiddenStyles !== undefined &&
+    hiddenTones !== undefined &&
+    (!user.isSignedIn || (hiddenStyles !== null && hiddenTones !== null));
+
+  const hiddenQuestionsRef = useRef(hiddenQuestions);
+  hiddenQuestionsRef.current = hiddenQuestions;
+  const hiddenStylesRef = useRef(hiddenStyles);
+  hiddenStylesRef.current = hiddenStyles;
+  const hiddenTonesRef = useRef(hiddenTones);
+  hiddenTonesRef.current = hiddenTones;
+
+  const occasionQueueSource = useMemo<QuestionQueueSource>(
+    () => ({
+      sourceId: `occasion:${activeOccasionSlug ?? "none"}`,
+      enabled: Boolean(
+        isOccasionDeckMode &&
+          activeOccasionSlug &&
+          user.isLoaded &&
+          occasionReady &&
+          isStorageLoaded,
+      ),
+      initialBatchSize: 15,
+      batchSize: 10,
+      prefetchThreshold: 5,
+      loadMore: async ({ seen, count }) => {
+        if (!activeOccasionSlug) {
+          return { questions: [], hasMore: false, remaining: 0 };
+        }
+        const deck = await convex.query(api.core.occasions.getOccasionDeck, {
+          slug: activeOccasionSlug,
+          count,
+          seen,
+          hidden: hiddenQuestionsRef.current,
+          hiddenStyles: hiddenStylesRef.current ?? [],
+          hiddenTones: hiddenTonesRef.current ?? [],
+          randomSeed: Math.random(),
+        });
+        const batch = (deck?.questions ?? []) as Doc<"questions">[];
+        const remaining = deck?.remaining ?? 0;
+        return {
+          questions: batch,
+          hasMore: remaining > 0,
+          remaining,
+        };
+      },
+    }),
+    [convex, isOccasionDeckMode, activeOccasionSlug, user.isLoaded, occasionReady, isStorageLoaded],
+  );
+
+  const handleOccasionViewModeChange = useCallback(
+    (nextMode: OccasionViewMode) => {
+      if (nextMode === occasionViewMode) return;
+      // A deck keeps hidden cards for Undo. Neither view should show them on transfer.
+      const visibleCards = (cards: Doc<"questions">[], index: number) => {
+        const items = cards.filter(q => {
+          const style = stylesMap.get(q.styleId || q.style || "")?._id ?? q.styleId;
+          const tone = tonesMap.get(q.toneId || q.tone || "")?._id ?? q.toneId;
+          return !hiddenQuestions.includes(q._id) && !(style && hiddenStyles?.includes(style)) &&
+            !(tone && hiddenTones?.includes(tone));
+        });
+        const active = cards.slice(Math.max(0, index)).find(q => items.includes(q));
+        return { items, cursor: active ? items.indexOf(active) : Math.max(0, items.length - 1) };
+      };
+      if (nextMode === "deck" && activeOccasionSlug) {
+        // A late Scroll response must never append to the transferred deck.
+        requestIdRef.current++;
+        isLoadingRef.current = false;
+        setIsLoading(false);
+        prefetchedAtLengthRef.current = 0;
+        const currentQuestions = questionsRef.current;
+        if (currentQuestions.length > 0) {
+          const activeIdx = activeQuestionRef.current
+            ? currentQuestions.findIndex((q) => q._id === activeQuestionRef.current?._id)
+            : 0;
+          setDeckSeed({
+            sourceId: `occasion:${activeOccasionSlug}`,
+            ...visibleCards(currentQuestions, activeIdx),
+            hasMore: hasMoreRef.current,
+            remaining: occasionRemainingRef.current,
+          });
+        } else {
+          setDeckSeed(null);
+        }
+      } else if (nextMode === "scroll" && activeOccasionSlug) {
+        const snapshot = deckSnapshotRef.current;
+        if (snapshot && snapshot.slug === activeOccasionSlug && snapshot.items.length > 0) {
+          const { items, cursor } = visibleCards(snapshot.items, snapshot.cursor);
+          setQuestions(items);
+          setSeenIds(new Set(snapshot.items.map((q) => q._id)));
+          setHasMore(snapshot.hasMore);
+          occasionRemainingRef.current = snapshot.remaining;
+          const activeCard = items[cursor];
+          if (activeCard) {
+            setActiveQuestion(activeCard);
+            pendingScrollTargetIdRef.current = activeCard._id;
+          }
+        }
+      }
+      setOccasionViewMode(nextMode);
+    },
+    [occasionViewMode, activeOccasionSlug, setOccasionViewMode, hiddenQuestions, hiddenStyles, hiddenTones, stylesMap, tonesMap],
+  );
+
+  const handleDeckLike = useCallback(
+    (questionId: Id<"questions">) => {
+      if (hiddenQuestions.includes(questionId)) {
+        removeHiddenQuestion(questionId);
+      }
+      addLikedQuestion(questionId);
+      void Promise.resolve(
+        recordAnalytics({
+          questionId,
+          event: "liked",
+          viewDuration: 0,
+          sessionId: localSessionId || undefined,
+        }),
+      ).catch((error) => console.error("Error recording like:", error));
+    },
+    [hiddenQuestions, removeHiddenQuestion, addLikedQuestion, recordAnalytics, localSessionId],
+  );
+
+  const handleDeckUnlike = useCallback(
+    (questionId: Id<"questions">, evictedId?: Id<"questions">) => {
+      // Only local lists have a finite replacement limit. Account saves use the mutation.
+      if (evictedId && !user.isSignedIn) {
+        setLikedQuestions([evictedId, ...likedQuestions.filter(id => id !== questionId && id !== evictedId)]);
+      } else {
+        removeLikedQuestion(questionId);
+      }
+    },
+    [likedQuestions, setLikedQuestions, removeLikedQuestion, user.isSignedIn],
+  );
+
+  const handleDeckHide = useCallback(
+    (questionId: Id<"questions">) => {
+      if (likedQuestions.includes(questionId)) {
+        removeLikedQuestion(questionId);
+      }
+      addHiddenQuestion(questionId);
+      void Promise.resolve(
+        recordAnalytics({
+          questionId,
+          event: "hidden",
+          viewDuration: 0,
+        }),
+      ).catch((error) => console.error("Error recording hide:", error));
+    },
+    [likedQuestions, removeLikedQuestion, addHiddenQuestion, recordAnalytics],
+  );
+
+  const handleDeckUnhide = useCallback(
+    (questionId: Id<"questions">, evictedId?: Id<"questions">, previousLikeIndex?: number) => {
+      if (evictedId && !user.isSignedIn) {
+        setHiddenQuestions([evictedId, ...hiddenQuestions.filter(id => id !== questionId && id !== evictedId)]);
+      } else {
+        removeHiddenQuestion(questionId);
+      }
+      if (previousLikeIndex === undefined || likedQuestions.includes(questionId)) return;
+      if (user.isSignedIn) addLikedQuestion(questionId);
+      else {
+        const restored = [...likedQuestions];
+        restored.splice(previousLikeIndex, 0, questionId);
+        setLikedQuestions(restored);
+      }
+    },
+    [user.isSignedIn, hiddenQuestions, setHiddenQuestions, removeHiddenQuestion, likedQuestions, addLikedQuestion, setLikedQuestions],
+  );
+
+  const handleDeckInteraction = useCallback(
+    (payload: SwipeInteractionPayload) => {
+      if (!activeOccasionSlug) return;
+      logQuestionInteraction({
+        ...payload,
+        surface: "occasion",
+        occasionSlug: activeOccasionSlug,
+        uiMode: "deck",
+      });
+    },
+    [activeOccasionSlug, logQuestionInteraction],
+  );
+
+  const handleDeckSeen = useCallback(
+    (question: Doc<"questions">, dwellMs: number) => {
+      void Promise.resolve(
+        recordAnalytics({
+          questionId: question._id,
+          event: "seen",
+          viewDuration: dwellMs,
+          sessionId: localSessionId || undefined,
+        }),
+      ).catch((error) => console.error("Error recording seen:", error));
+
+      if (dwellMs > 1000) {
+        addQuestionToHistory({
+          question,
+          viewedAt: Date.now(),
+        });
+      }
+    },
+    [recordAnalytics, localSessionId, addQuestionToHistory],
+  );
+
+  const handleDeckSnapshotChange = useCallback(
+    (snapshot: {
+      items: Doc<"questions">[];
+      cursor: number;
+      hasMore: boolean;
+      remaining: number | null;
+    }) => {
+      deckSnapshotRef.current = {
+        slug: activeOccasionSlug,
+        ...snapshot,
+      };
+    },
+    [activeOccasionSlug],
+  );
+
   // Refs for data needed in scroll handler to avoid frequent re-attachments
   const stylesMapRef = useRef(stylesMap);
   const tonesMapRef = useRef(tonesMap);
@@ -1130,7 +1515,25 @@ export default function InfiniteScrollPage() {
     tonesMapRef.current = tonesMap;
   }, [tonesMap]);
 
+  // In Occasion deck mode, drive the ambient tint directly from the active top card.
   useEffect(() => {
+    if (!isOccasionDeckMode) return;
+    if (reduceMotion) {
+      setBgGradient(["#667EEA", "#764BA2"]);
+      return;
+    }
+    if (!deckActiveQuestion) return;
+    const s = (deckActiveQuestion.styleId || deckActiveQuestion.style)
+      ? stylesMap.get(deckActiveQuestion.styleId || (deckActiveQuestion.style as string) || "")
+      : undefined;
+    const t = (deckActiveQuestion.toneId || deckActiveQuestion.tone)
+      ? tonesMap.get(deckActiveQuestion.toneId || (deckActiveQuestion.tone as string) || "")
+      : undefined;
+    setBgGradient(s?.color && t?.color ? [s.color, t.color] : ["#0E7490", "#6366F1"]);
+  }, [isOccasionDeckMode, reduceMotion, deckActiveQuestion, stylesMap, tonesMap]);
+
+  useEffect(() => {
+    if (isOccasionDeckMode) return;
     if (reduceMotion) {
       setBgGradient(['#667EEA', '#764BA2']);
       return;
@@ -1234,7 +1637,7 @@ export default function InfiniteScrollPage() {
       window.removeEventListener('resize', onScroll);
       if (rafId !== null) cancelAnimationFrame(rafId);
     };
-  }, [reduceMotion]);
+  }, [isOccasionDeckMode, reduceMotion]);
   const newsletterHolderId = ctaHolderId(questions, ctaAnchors, "newsletter");
   const refineHolderId = ctaHolderId(questions, ctaAnchors, "refine");
   const filterButton = (
@@ -1277,12 +1680,25 @@ export default function InfiniteScrollPage() {
             "flex flex-col gap-6 px-4 pt-6 sm:pt-8 max-w-3xl mx-auto w-full"
           )}
         >
-          {/* Quick-pick occasion presets */}
-          <OccasionPickerBar
-            occasions={publishedOccasions ?? []}
-            activeSlug={activeOccasionSlug}
-            onSelect={handleSelectOccasion}
-          />
+          {/* Quick-pick occasion presets + Deck/Scroll toggle when an occasion is active */}
+          <div className="flex flex-col gap-3">
+            <OccasionPickerBar
+              occasions={publishedOccasions ?? []}
+              activeSlug={activeOccasionSlug}
+              onSelect={handleSelectOccasion}
+            />
+            {activeOccasion && !allStylesBlocked && !allTonesBlocked && (
+              <div className="mx-auto flex w-full max-w-md items-center justify-between gap-3">
+                <span className="truncate text-xs font-semibold text-muted-foreground">
+                  {activeOccasion.name}
+                </span>
+                <DeckViewToggle
+                  mode={occasionViewMode}
+                  onChange={handleOccasionViewModeChange}
+                />
+              </div>
+            )}
+          </div>
 
           {/* Active filter chips only appear when at least one filter is active */}
           <ActiveFilterChips
@@ -1328,9 +1744,40 @@ export default function InfiniteScrollPage() {
             </div>
           )}
 
+          {isOccasionDeckMode && savedListsLoading && <div role="status">Loading your preferences…</div>}
+          {isOccasionDeckMode && activeOccasion && !savedListsLoading && (
+            <SwipeDeck
+              key={deckInstanceId}
+              occasion={activeOccasion}
+              otherOccasions={publishedOccasions ?? []}
+              source={occasionQueueSource}
+              seed={deckSeed}
+              stylesMap={stylesMap}
+              tonesMap={tonesMap}
+              topicsMap={topicsMap}
+              likedQuestions={likedQuestions}
+              hiddenQuestions={hiddenQuestions}
+              likedLimit={likedLimit}
+              hiddenLimit={hiddenLimit}
+              storageLimitBehavior={storageLimitBehavior}
+              onLikeQuestion={handleDeckLike}
+              onUnlikeQuestion={handleDeckUnlike}
+              onHideQuestion={handleDeckHide}
+              onUnhideQuestion={handleDeckUnhide}
+              onHideStyle={handleHideStyle}
+              onHideTone={handleHideTone}
+              onAnchorItem={handleAnchorItem}
+              onSelectOccasion={handleSelectOccasion}
+              onRecordInteraction={handleDeckInteraction}
+              onRecordSeen={handleDeckSeen}
+              onActiveQuestionChange={setDeckActiveQuestion}
+              onQueueSnapshotChange={handleDeckSnapshotChange}
+            />
+          )}
+
           {/* A sign-in prompt or limit notice explains an empty feed on its own; this panel
               would only contradict it. */}
-          {!allStylesBlocked && !allTonesBlocked && questions.length === 0 && !hasMore && !isLoading && (loadError || (!activeOccasion && !showAuthCTA && !showAiLimitNotice && !pausedNotice)) && (
+          {!isOccasionDeckMode && !allStylesBlocked && !allTonesBlocked && questions.length === 0 && !hasMore && !isLoading && (loadError || (!activeOccasion && !showAuthCTA && !showAiLimitNotice && !pausedNotice)) && (
             <div className="deck-card mx-auto flex w-full max-w-md flex-col items-center justify-center space-y-5 px-6 py-14 text-center">
               <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
                 <SearchX className="h-7 w-7" aria-hidden="true" />
@@ -1365,7 +1812,7 @@ export default function InfiniteScrollPage() {
             </div>
           )}
 
-          {!allStylesBlocked && !allTonesBlocked && questions.map((question, index) => {
+          {!isOccasionDeckMode && !allStylesBlocked && !allTonesBlocked && questions.map((question, index) => {
             const cardStyle = stylesMap.get(question.styleId || (question.style as string) || "");
             const cardTone = tonesMap.get(question.toneId || (question.tone as string) || "");
             const cardGradient = (cardStyle?.color && cardTone?.color)
@@ -1400,6 +1847,7 @@ export default function InfiniteScrollPage() {
                     tone={cardTone}
                     onToggleFavorite={() => void toggleLike(question._id)}
                     onToggleHidden={() => toggleHide(question._id)}
+                    onShare={() => logScrollAction(question._id, "share", index)}
                     onHideStyle={handleHideStyle}
                     onHideTone={handleHideTone}
                     onRemixed={handleRemix}
@@ -1435,9 +1883,9 @@ export default function InfiniteScrollPage() {
             );
           })}
 
-          {isLoading && progressKey && <GenerationTrace key={progressKey} stage={generationProgress?.stage} />}
+          {!isOccasionDeckMode && isLoading && progressKey && <GenerationTrace key={progressKey} stage={generationProgress?.stage} />}
 
-          {((isLoading && !progressKey) || (!user.isLoaded && questions.length === 0)) && (
+          {!isOccasionDeckMode && ((isLoading && !progressKey) || (!user.isLoaded && questions.length === 0)) && (
             <div className="flex flex-col items-center gap-3 py-8" role="status">
               <div className="h-7 w-7 animate-spin rounded-full border-2 border-border border-t-primary" aria-hidden="true" />
               <span className="text-sm font-medium text-muted-foreground">
@@ -1448,7 +1896,7 @@ export default function InfiniteScrollPage() {
             </div>
           )}
 
-          {loadError && questions.length > 0 && !isLoading && (
+          {!isOccasionDeckMode && loadError && questions.length > 0 && !isLoading && (
             <div role="alert" className="deck-card mx-auto flex w-full max-w-md flex-col items-center gap-3 px-5 py-5 text-center">
               <p className="text-sm font-medium text-foreground">{loadError}</p>
               <Button
@@ -1464,7 +1912,7 @@ export default function InfiniteScrollPage() {
             </div>
           )}
 
-          {activeOccasion && !allStylesBlocked && !allTonesBlocked && !hasMore && !isLoading && !loadError && (
+          {!isOccasionDeckMode && activeOccasion && !allStylesBlocked && !allTonesBlocked && !hasMore && !isLoading && !loadError && (
             <div className="deck-card mx-auto flex w-full max-w-md flex-col items-center justify-center space-y-5 px-6 py-12 text-center">
               <div
                 className="flex h-14 w-14 items-center justify-center rounded-2xl bg-muted"
@@ -1489,6 +1937,9 @@ export default function InfiniteScrollPage() {
                   <Button
                     className="min-h-11 rounded-full px-6 font-semibold"
                     onClick={() => {
+                      scrollDeckRunIdRef.current = createClientId();
+                      scrollImpressionsRef.current.clear();
+                      scrollReplayRef.current = true;
                       setSeenIds(new Set());
                       setQuestions([]);
                       setHasMore(true);
@@ -1574,7 +2025,7 @@ export default function InfiniteScrollPage() {
             </AiLimitNotice>
           )}
 
-          {hasMore && user.isLoaded && !showAuthCTA && !showAiLimitNotice && !loadError && (questions.length > 0 || !isLoading) && (
+          {!isOccasionDeckMode && hasMore && user.isLoaded && !showAuthCTA && !showAiLimitNotice && !loadError && (questions.length > 0 || !isLoading) && (
             <div className="flex justify-center py-6">
               <Button
                 variant="outline"

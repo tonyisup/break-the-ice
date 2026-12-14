@@ -1,4 +1,7 @@
-import { v } from "convex/values";
+import { v, type ObjectType } from "convex/values";
+import { findSessionUser } from "../lib/users.js";
+import { rankFeed, userPreferenceProfile } from "../lib/feedCuration.js";
+import { shuffleWithSeed } from "../lib/random.js";
 import { internalQuery, internalMutation, internalAction, type QueryCtx } from "../_generated/server.js";
 import type { Doc, Id } from "../_generated/dataModel.js";
 import { internal } from "../_generated/api.js";
@@ -606,223 +609,250 @@ export const checkSimilarity = internalAction({
 	},
 });
 
-// Internal query to get random questions with proper filtering
+const randomQuestionArgs = {
+	count: v.number(),
+	seen: v.array(v.id("questions")),
+	hidden: v.array(v.id("questions")),
+	hiddenStyles: v.array(v.id("styles")),
+	hiddenTones: v.array(v.id("tones")),
+	anchoredStyleId: v.optional(v.id("styles")),
+	anchoredToneId: v.optional(v.id("tones")),
+	anchoredTopicId: v.optional(v.id("topics")),
+};
+
 export const getRandomQuestionsInternal = internalQuery({
-	args: {
-		count: v.number(),
-		seen: v.array(v.id("questions")),
-		hidden: v.array(v.id("questions")),
-		hiddenStyles: v.array(v.id("styles")),
-		hiddenTones: v.array(v.id("tones")),
-		anchoredStyleId: v.optional(v.id("styles")),
-		anchoredToneId: v.optional(v.id("tones")),
-		anchoredTopicId: v.optional(v.id("topics")),
-	},
+	args: randomQuestionArgs,
 	returns: v.array(v.any()),
+	handler: (ctx, args) => readQuestionPool(ctx, args, false),
+});
+
+// Resolve the reader here, never from a user id supplied by a feed client.
+// The profile and the complete eligible pool stay within this query.
+export const selectFeedBatch = internalQuery({
+	args: {
+		...randomQuestionArgs,
+		randomSeed: v.number(),
+		sessionId: v.optional(v.string()),
+	},
+	returns: v.object({ questions: v.array(v.any()), personalized: v.boolean() }),
 	handler: async (ctx, args) => {
-		const {
-			count,
-			seen,
-			hidden,
-			hiddenStyles,
-			hiddenTones,
-			anchoredStyleId,
-			anchoredToneId,
-			anchoredTopicId
-		} = args;
-		const seenIds = new Set(seen);
-		const hiddenIds = new Set(hidden);
-		const preferenceFilters = await resolveQuestionPreferenceFilters(
-			ctx,
-			hiddenStyles,
-			hiddenTones,
-		);
-
-		const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
-
-		const applyFilters = (q: any) => q.neq(q.field("text"), undefined);
-
-		const wasShownRecently = (question: { lastShownAt?: number }) =>
-			question.lastShownAt !== undefined && question.lastShownAt >= sevenDaysAgo;
-
-		// The feed selects by status "public", which still includes rows older pruning marked with
-		// only prunedAt. They are dropped here rather than in the index filter, so every read stays
-		// within its take() limit (see isRetiredQuestion).
-		const isVisible = (question: any, excludedIds?: Set<any>) => {
-			if (isRetiredQuestion(question)) return false;
-			if (seenIds.has(question._id)) return false;
-			if (hiddenIds.has(question._id)) return false;
-			if (excludedIds?.has(question._id)) return false;
-			if (!isQuestionAllowedByPreferences(question, preferenceFilters)) return false;
-			return true;
-		};
-
-		const partitionByRecency = (questions: any[], excludedIds?: Set<any>) => {
-			const preferred: any[] = [];
-			const fallback: any[] = [];
-
-			for (const question of questions) {
-				if (!isVisible(question, excludedIds)) continue;
-				if (wasShownRecently(question)) {
-					fallback.push(question);
-				} else {
-					preferred.push(question);
-				}
-			}
-
-			return { preferred, fallback };
-		};
-
-		// Collect all public questions so we can sample across the full set
-		// rather than always returning the oldest rows via _creationTime order.
-		// With ~300-1000 questions this is very efficient; the 1000-row cap
-		// protects against unbounded growth.
-		let preferredCandidates: any[] = [];
-		let fallbackCandidates: any[] = [];
-		let anchoredCandidateIds: Set<any> | undefined;
-		const hasAnchors = !!(anchoredStyleId || anchoredToneId || anchoredTopicId);
-
-		if (hasAnchors) {
-			// Targeted fetch for anchored attributes to ensure "heavier weight"
-			const anchorMatchPool: any[] = [];
-			if (anchoredStyleId) {
-				const styleMatches = await ctx.db.query("questions")
-					.withIndex("by_styleId_status", (q) => q.eq("styleId", anchoredStyleId).eq("status", "public"))
-					.filter(applyFilters)
-					.take(100);
-				anchorMatchPool.push(...styleMatches);
-			}
-			if (anchoredToneId) {
-				const toneMatches = await ctx.db.query("questions")
-					.withIndex("by_toneId_status", (q) => q.eq("toneId", anchoredToneId).eq("status", "public"))
-					.filter(applyFilters)
-					.take(100);
-				anchorMatchPool.push(...toneMatches);
-			}
-			if (anchoredTopicId) {
-				const topicMatches = await ctx.db.query("questions")
-					.withIndex("by_topicId_status", (q) => q.eq("topicId", anchoredTopicId).eq("status", "public"))
-					.filter(applyFilters)
-					.take(100);
-				anchorMatchPool.push(...topicMatches);
-			}
-
-			// De-duplicate anchored matches
-			const uniqueAnchored = Array.from(new Map(anchorMatchPool.map(q => [q._id, q])).values());
-			anchoredCandidateIds = new Set(uniqueAnchored.map((question) => question._id));
-
-			const { preferred, fallback } = partitionByRecency(uniqueAnchored);
-
-			for (let i = preferred.length - 1; i > 0; i--) {
-				const j = Math.floor(Math.random() * (i + 1));
-				[preferred[i], preferred[j]] = [preferred[j], preferred[i]];
-			}
-			for (let i = fallback.length - 1; i > 0; i--) {
-				const j = Math.floor(Math.random() * (i + 1));
-				[fallback[i], fallback[j]] = [fallback[j], fallback[i]];
-			}
-
-			preferredCandidates = preferred.slice(0, count * 5);
-			fallbackCandidates = fallback.slice(0, count * 5);
+		const identity = await ctx.auth.getUserIdentity();
+		const user = identity ? await findSessionUser(ctx, identity) : null;
+		const profile = await userPreferenceProfile(ctx, user?._id, identity ? undefined : args.sessionId);
+		const hidden = new Set(args.hidden);
+		if (user) {
+			const savedHides = await ctx.db.query("userQuestions")
+				.withIndex("by_userId_status", q => q.eq("userId", user._id).eq("status", "hidden"))
+				.collect();
+			for (const row of savedHides) hidden.add(row.questionId);
 		}
-
-		// Fill with general public questions
-		const allPublic = await ctx.db
-			.query("questions")
-			.withIndex("by_status", (q) => q.eq("status", "public"))
-			.filter((q) => applyFilters(q))
-			.take(1000);
-
-		const filteredGeneral = partitionByRecency(allPublic, anchoredCandidateIds);
-
-		// Shuffle general questions
-		for (let i = filteredGeneral.preferred.length - 1; i > 0; i--) {
-			const j = Math.floor(Math.random() * (i + 1));
-			[filteredGeneral.preferred[i], filteredGeneral.preferred[j]] = [filteredGeneral.preferred[j], filteredGeneral.preferred[i]];
-		}
-		for (let i = filteredGeneral.fallback.length - 1; i > 0; i--) {
-			const j = Math.floor(Math.random() * (i + 1));
-			[filteredGeneral.fallback[i], filteredGeneral.fallback[j]] = [filteredGeneral.fallback[j], filteredGeneral.fallback[i]];
-		}
-
-		// Combine pools: Anchored first, then general
-		const filtered = [
-			...preferredCandidates,
-			...filteredGeneral.preferred,
-			...fallbackCandidates,
-			...filteredGeneral.fallback,
-		];
-
-		const activeTakeoverTopics = await getActiveTakeoverTopicsHelper(ctx);
-
-			if (activeTakeoverTopics.length > 0) {
-				const takeoverTopicIds = activeTakeoverTopics
-					.filter((t): t is NonNullable<typeof t> => t !== null)
-					.map((t) => t._id);
-			let takeoverCandidates: any[] = [];
-
-			for (const topicId of takeoverTopicIds) {
-				const topicQs = await ctx.db.query("questions")
-					.withIndex("by_topicId_status", (q) => q.eq("topicId", topicId).eq("status", "public"))
-					.filter((q) => applyFilters(q))
-					.collect();
-
-				takeoverCandidates = takeoverCandidates.concat(topicQs);
-			}
-
-			const filteredTakeover = partitionByRecency(takeoverCandidates);
-
-			// Shuffle takeover candidates
-			for (let i = filteredTakeover.preferred.length - 1; i > 0; i--) {
-				const j = Math.floor(Math.random() * (i + 1));
-				[filteredTakeover.preferred[i], filteredTakeover.preferred[j]] = [filteredTakeover.preferred[j], filteredTakeover.preferred[i]];
-			}
-			for (let i = filteredTakeover.fallback.length - 1; i > 0; i--) {
-				const j = Math.floor(Math.random() * (i + 1));
-				[filteredTakeover.fallback[i], filteredTakeover.fallback[j]] = [filteredTakeover.fallback[j], filteredTakeover.fallback[i]];
-			}
-
-			return [...filteredTakeover.preferred, ...filteredTakeover.fallback].slice(0, count + 10);
-		}
-
-		// Return enough candidates to fill the requested count after the
-		// caller's own shuffle + slice. Account for all exclusion sources.
-		const exclusionCount =
-			seenIds.size +
-			hiddenIds.size +
-			preferenceFilters.hiddenStyleIds.size +
-			preferenceFilters.hiddenToneIds.size;
-		const returnCount = Math.min(Math.max(count + exclusionCount + 10, 50), 500);
-
-		const now = Date.now();
-
-		// pull any active topics, find a question that has that topic, and inject it if there is one
-		const activeTopics = await ctx.db.query("topics")
-			.withIndex("by_startDate_endDate_order", (q) => q.lt("startDate", now))
-			.filter((q) => q.or(q.eq(q.field("endDate"), undefined), q.gt(q.field("endDate"), now)))
-			.collect()
-
-		if (activeTopics.length > 0) {
-			const existingIds = new Set(filtered.map(q => q._id));
-			for (const activeTopic of activeTopics) {
-				const topicQuestions = await ctx.db.query("questions")
-					.withIndex("by_topicId_status", (q) => q.eq("topicId", activeTopic._id).eq("status", "public"))
-					.filter((q) => applyFilters(q))
-					.take(10); // Take a few to find one that isn't filtered out
-
-				const prioritizedTopicQuestions = partitionByRecency(topicQuestions, existingIds);
-				const validTopicQuestion = [...prioritizedTopicQuestions.preferred, ...prioritizedTopicQuestions.fallback][0];
-
-				if (validTopicQuestion) {
-					filtered.push(validTopicQuestion);
-					existingIds.add(validTopicQuestion._id);
-				}
-			}
-		}
-
-		return filtered.slice(0, returnCount);
+		const pool = await readQuestionPool(ctx, { ...args, hidden: [...hidden] }, !!profile);
+		const count = Math.max(0, Math.min(500, Math.floor(args.count)));
+		const questions = profile
+			? rankFeed(pool, profile, count, args.randomSeed)
+			: shuffleWithSeed(pool, args.randomSeed).slice(0, count);
+		return { questions, personalized: !!profile };
 	},
 });
+
+async function readQuestionPool(
+	ctx: QueryCtx,
+	args: ObjectType<typeof randomQuestionArgs>,
+	fullPool: boolean,
+): Promise<Doc<"questions">[]> {
+	const {
+		count,
+		seen,
+		hidden,
+		hiddenStyles,
+		hiddenTones,
+		anchoredStyleId,
+		anchoredToneId,
+		anchoredTopicId
+	} = args;
+	const seenIds = new Set(seen);
+	const hiddenIds = new Set(hidden);
+	const preferenceFilters = await resolveQuestionPreferenceFilters(
+		ctx,
+		hiddenStyles,
+		hiddenTones,
+	);
+
+	const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+
+	const applyFilters = (q: any) => q.neq(q.field("text"), undefined);
+
+	const wasShownRecently = (question: { lastShownAt?: number }) =>
+		question.lastShownAt !== undefined && question.lastShownAt >= sevenDaysAgo;
+
+	// The feed selects by status "public", which still includes rows older pruning marked with
+	// only prunedAt. They are dropped here rather than in the index filter, so every read stays
+	// within its take() limit (see isRetiredQuestion).
+	const isVisible = (question: any, excludedIds?: Set<any>) => {
+		if (isRetiredQuestion(question)) return false;
+		if (seenIds.has(question._id)) return false;
+		if (hiddenIds.has(question._id)) return false;
+		if (excludedIds?.has(question._id)) return false;
+		if (!isQuestionAllowedByPreferences(question, preferenceFilters)) return false;
+		return true;
+	};
+
+	const partitionByRecency = (questions: any[], excludedIds?: Set<any>) => {
+		const preferred: any[] = [];
+		const fallback: any[] = [];
+
+		for (const question of questions) {
+			if (!isVisible(question, excludedIds)) continue;
+			if (wasShownRecently(question)) {
+				fallback.push(question);
+			} else {
+				preferred.push(question);
+			}
+		}
+
+		return { preferred, fallback };
+	};
+
+	// Collect all public questions so we can sample across the full set
+	// rather than always returning the oldest rows via _creationTime order.
+	// With ~300-1000 questions this is very efficient; the 1000-row cap
+	// protects against unbounded growth.
+	let preferredCandidates: any[] = [];
+	let fallbackCandidates: any[] = [];
+	let anchoredCandidateIds: Set<any> | undefined;
+	const hasAnchors = !!(anchoredStyleId || anchoredToneId || anchoredTopicId);
+
+	if (hasAnchors) {
+		// Targeted fetch for anchored attributes to ensure "heavier weight"
+		const anchorMatchPool: any[] = [];
+		if (anchoredStyleId) {
+			const styleMatches = await ctx.db.query("questions")
+				.withIndex("by_styleId_status", (q) => q.eq("styleId", anchoredStyleId).eq("status", "public"))
+				.filter(applyFilters)
+				.take(100);
+			anchorMatchPool.push(...styleMatches);
+		}
+		if (anchoredToneId) {
+			const toneMatches = await ctx.db.query("questions")
+				.withIndex("by_toneId_status", (q) => q.eq("toneId", anchoredToneId).eq("status", "public"))
+				.filter(applyFilters)
+				.take(100);
+			anchorMatchPool.push(...toneMatches);
+		}
+		if (anchoredTopicId) {
+			const topicMatches = await ctx.db.query("questions")
+				.withIndex("by_topicId_status", (q) => q.eq("topicId", anchoredTopicId).eq("status", "public"))
+				.filter(applyFilters)
+				.take(100);
+			anchorMatchPool.push(...topicMatches);
+		}
+
+		// De-duplicate anchored matches
+		const uniqueAnchored = Array.from(new Map(anchorMatchPool.map(q => [q._id, q])).values());
+		anchoredCandidateIds = new Set(uniqueAnchored.map((question) => question._id));
+
+		const { preferred, fallback } = partitionByRecency(uniqueAnchored);
+
+		for (let i = preferred.length - 1; i > 0; i--) {
+			const j = Math.floor(Math.random() * (i + 1));
+			[preferred[i], preferred[j]] = [preferred[j], preferred[i]];
+		}
+		for (let i = fallback.length - 1; i > 0; i--) {
+			const j = Math.floor(Math.random() * (i + 1));
+			[fallback[i], fallback[j]] = [fallback[j], fallback[i]];
+		}
+
+		preferredCandidates = preferred.slice(0, count * 5);
+		fallbackCandidates = fallback.slice(0, count * 5);
+	}
+
+	// Fill with general public questions
+	const allPublic = await ctx.db
+		.query("questions")
+		.withIndex("by_status", (q) => q.eq("status", "public"))
+		.filter((q) => applyFilters(q))
+		.take(1000);
+
+	const filteredGeneral = partitionByRecency(allPublic, anchoredCandidateIds);
+
+	if (!fullPool) {
+		shuffleWithSeed(filteredGeneral.preferred);
+		shuffleWithSeed(filteredGeneral.fallback);
+	}
+
+	// Combine pools: Anchored first, then general
+	const filtered = [
+		...preferredCandidates,
+		...filteredGeneral.preferred,
+		...fallbackCandidates,
+		...filteredGeneral.fallback,
+	];
+
+	const activeTakeoverTopics = await getActiveTakeoverTopicsHelper(ctx);
+
+	if (activeTakeoverTopics.length > 0) {
+		const takeoverTopicIds = activeTakeoverTopics
+			.filter((t): t is NonNullable<typeof t> => t !== null)
+			.map((t) => t._id);
+		let takeoverCandidates: any[] = [];
+
+		for (const topicId of takeoverTopicIds) {
+			const topicQs = await ctx.db.query("questions")
+				.withIndex("by_topicId_status", (q) => q.eq("topicId", topicId).eq("status", "public"))
+				.filter((q) => applyFilters(q))
+				.collect();
+
+			takeoverCandidates = takeoverCandidates.concat(topicQs);
+		}
+
+		const filteredTakeover = partitionByRecency(takeoverCandidates);
+
+		if (!fullPool) {
+			shuffleWithSeed(filteredTakeover.preferred);
+			shuffleWithSeed(filteredTakeover.fallback);
+		}
+
+		const takeover = [...filteredTakeover.preferred, ...filteredTakeover.fallback];
+		return fullPool ? takeover : takeover.slice(0, count + 10);
+	}
+
+	// Return enough candidates to fill the requested count after the
+	// caller's own shuffle + slice. Account for all exclusion sources.
+	const exclusionCount =
+		seenIds.size +
+		hiddenIds.size +
+		preferenceFilters.hiddenStyleIds.size +
+		preferenceFilters.hiddenToneIds.size;
+	const returnCount = Math.min(Math.max(count + exclusionCount + 10, 50), 500);
+
+	const now = Date.now();
+
+	// pull any active topics, find a question that has that topic, and inject it if there is one
+	const activeTopics = await ctx.db.query("topics")
+		.withIndex("by_startDate_endDate_order", (q) => q.lt("startDate", now))
+		.filter((q) => q.or(q.eq(q.field("endDate"), undefined), q.gt(q.field("endDate"), now)))
+		.collect()
+
+	if (activeTopics.length > 0) {
+		const existingIds = new Set(filtered.map(q => q._id));
+		for (const activeTopic of activeTopics) {
+			const topicQuestions = await ctx.db.query("questions")
+				.withIndex("by_topicId_status", (q) => q.eq("topicId", activeTopic._id).eq("status", "public"))
+				.filter((q) => applyFilters(q))
+				.take(10); // Take a few to find one that isn't filtered out
+
+			const prioritizedTopicQuestions = partitionByRecency(topicQuestions, existingIds);
+			const validTopicQuestion = [...prioritizedTopicQuestions.preferred, ...prioritizedTopicQuestions.fallback][0];
+
+			if (validTopicQuestion) {
+				filtered.push(validTopicQuestion);
+				existingIds.add(validTopicQuestion._id);
+			}
+		}
+	}
+
+	return fullPool ? filtered : filtered.slice(0, returnCount);
+}
 
 /**
  * Build a filtered feed batch: only questions that match every chosen style, tone and

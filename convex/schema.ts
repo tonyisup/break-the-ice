@@ -3,8 +3,6 @@ import { v } from "convex/values";
 import {
   baseTaxonomyFields,
   lifecycleStatus,
-  promptExample,
-  qualityRubric,
   questionQualitySnapshot,
   styleVersionFields,
   toneVersionFields,
@@ -719,6 +717,50 @@ export default defineSchema({
     .index("by_slug", ["slug"])
     .index("by_order", ["order"])
     .index("by_status_and_order", ["status", "order"]),
+
+  // ---- Occasion / feed interaction log ----
+  // Append-only per-card interaction events (kept separate from `analytics` and
+  // `userQuestions` so rapid swipes and soft passes never skew pruning metrics).
+  questionInteractions: defineTable({
+    eventId: v.string(),
+    userId: v.optional(v.id("users")),
+    sessionId: v.optional(v.string()),
+    deckRunId: v.string(),
+    questionId: v.id("questions"),
+    styleId: v.optional(v.id("styles")),
+    toneId: v.optional(v.id("tones")),
+    topicId: v.optional(v.id("topics")),
+    surface: v.union(v.literal("occasion"), v.literal("feed")),
+    occasionSlug: v.optional(v.string()),
+    uiMode: v.union(v.literal("deck"), v.literal("scroll")),
+    inputMethod: v.union(
+      v.literal("gesture"),
+      v.literal("button"),
+      v.literal("keyboard"),
+      v.literal("system"),
+    ),
+    action: v.union(
+      v.literal("impression"),
+      v.literal("like"),
+      v.literal("unlike"),
+      v.literal("pass"),
+      v.literal("next"),
+      v.literal("hide"),
+      v.literal("share"),
+      v.literal("undo"),
+    ),
+    position: v.number(),
+    dwellMs: v.optional(v.number()),
+    reversesEventId: v.optional(v.string()),
+    deckSize: v.optional(v.number()),
+    isReplay: v.optional(v.boolean()),
+    createdAt: v.number(),
+  })
+    .index("by_eventId", ["eventId"])
+    .index("by_userId_createdAt", ["userId", "createdAt"])
+    .index("by_sessionId_createdAt", ["sessionId", "createdAt"])
+    .index("by_deckRunId_position", ["deckRunId", "position"])
+    .index("by_questionId_action", ["questionId", "action"]),
 
   // ---- Zombie slug reports ----
   zombieSlugReports: defineTable({

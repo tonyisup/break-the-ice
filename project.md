@@ -22,7 +22,8 @@ the `pre-teams-removal` tag.
 ## Current State
 
 ### Completed
-- ✅ Infinite scroll interface for consumer browsing (replaced original swipe cards)
+- ✅ Infinite scroll on the main feed, with likes and shares shaping future batches
+- ✅ Occasion decks remember the reader’s choice of Deck or Scroll and keep their place when switching views
 - ✅ Occasion decks: /occasions pages and an occasion picker on the feed (v0.12.0.0); hand-picked and curated in the admin portal (/admin/occasions)
 - ✅ Like/favorite system with persistence
 - ✅ AI question generation with category/tag/style/tone control

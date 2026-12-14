@@ -64,6 +64,19 @@ async function seedPerson(t: Test, clerkId: string) {
 		await ctx.db.insert("question_embeddings", { questionId: privateOwn, embedding: [0.2] });
 		await ctx.db.insert("newsletterDeliveries", { deliveryDate: "2026-11-11", email: `${clerkId}@example.com`, userId, status: "sent", attemptCount: 1, createdAt: 0, updatedAt: 0 });
 		const event = await ctx.db.insert("analytics", { event: "liked", questionId: library, userId, timestamp: 0, viewDuration: 0 });
+		await ctx.db.insert("questionInteractions", {
+			eventId: `evt-${clerkId}`,
+			userId,
+			deckRunId: "run-1",
+			questionId: library,
+			surface: "occasion",
+			occasionSlug: "first-date",
+			uiMode: "deck",
+			inputMethod: "gesture",
+			action: "like",
+			position: 0,
+			createdAt: 0,
+		});
 		const feedback = await ctx.db.insert("feedback", { text: "Love it", pageUrl: "/", userId, status: "new" });
 		const run = await ctx.db.insert("generationRuns", {
 			status: "succeeded",
@@ -93,6 +106,7 @@ async function remainingFor(t: Test, userId: Id<"users">) {
 			packInterest: await byUser("packInterest"),
 			user_embeddings: await byUser("user_embeddings"),
 			deliveries: (await ctx.db.query("newsletterDeliveries").withIndex("by_userId_deliveryDate", (q) => q.eq("userId", userId)).collect()).length,
+			interactions: (await ctx.db.query("questionInteractions").withIndex("by_userId_createdAt", (q) => q.eq("userId", userId)).collect()).length,
 			authored: (await ctx.db.query("questions").withIndex("by_author", (q) => q.eq("authorId", userId)).collect()).length,
 		};
 	});
@@ -107,6 +121,7 @@ const nothingLeft = {
 	packInterest: 0,
 	user_embeddings: 0,
 	deliveries: 0,
+	interactions: 0,
 	authored: 0,
 };
 

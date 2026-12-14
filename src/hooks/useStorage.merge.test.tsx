@@ -52,6 +52,20 @@ describe('useConvexStorageContext sign-in merge', () => {
     vi.restoreAllMocks();
   });
 
+  it('exposes saved lists before reporting them ready to a new deck', () => {
+    const settings = { likedQuestions: ['liked'], hiddenQuestions: ['hidden'] };
+    const readyLists: string[][] = [];
+    const { rerender, result } = renderHook(() => {
+      const storage = useConvexStorageContext(true);
+      if (!storage.savedListsLoading) readyLists.push([...storage.likedQuestions, ...storage.hiddenQuestions]);
+      return storage;
+    });
+    expect(result.current.savedListsLoading).toBe(true);
+    (useQuery as Mock).mockImplementation((name: string) => name === 'getSettings' ? settings : undefined);
+    rerender();
+    expect(readyLists[0]).toEqual(['liked', 'hidden']);
+  });
+
   it('merges local likes, hidden questions and history into the account, then clears them', async () => {
     localStorage.setItem('likedQuestions', JSON.stringify(['q1', 42, null, 'q2']));
     localStorage.setItem('hiddenQuestions', JSON.stringify(['q3']));

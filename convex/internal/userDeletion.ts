@@ -164,6 +164,14 @@ const STEPS: Step[] = [
 		for (const row of rows) await ctx.db.patch(row._id, { requestedByUserId: undefined });
 		return { changed: rows.length, more: rows.length === budget };
 	},
+	async (ctx, userId, budget) => {
+		const rows = await ctx.db
+			.query("questionInteractions")
+			.withIndex("by_userId_createdAt", (q) => q.eq("userId", userId))
+			.take(budget);
+		for (const row of rows) await ctx.db.delete(row._id);
+		return { changed: rows.length, more: rows.length === budget };
+	},
 ];
 
 /**
