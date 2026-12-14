@@ -118,4 +118,102 @@ describe("Admin users", () => {
       })
     ).rejects.toThrow("Not authenticated");
   });
+
+  test("admin can view and edit user AI credits and records admin_adjust in ledger", async () => {
+    const t = convexTest(schema, import.meta.glob("./**/*.ts"));
+    const admin = t.withIdentity({ metadata: { isAdmin: "true" } });
+
+    const { withCreditsId, noRowId } = await t.run(async (ctx) => {
+      const withCreditsId = await ctx.db.insert("users", { email: "buyer@example.com", name: "Buyer" });
+      const noRowId = await ctx.db.insert("users", { email: "fresh@example.com", name: "Fresh" });
+      await ctx.db.insert("userAiUsage", { userId: withCreditsId, count: 2, cycleStart: 1_000, credits: 25 });
+      return { withCreditsId, noRowId };
+    });
+
+    const users = await admin.query(api.admin.users.getUsers, {});
+    const creditsByEmail = new Map(users.map((u: any) => [u.email, u.aiCredits]));
+    expect(creditsByEmail.get("buyer@example.com")).toBe(25);
+    expect(creditsByEmail.get("fresh@example.com")).toBe(0);
+
+    const detail = await admin.query(api.admin.users.getUser, { userId: withCreditsId });
+    expect(detail?.aiCredits).toBe(25);
+
+    // Decrease buyer credits from 25 -> 15, grant fresh user 0 -> 10, and no-op 15 -> 15
+    await admin.mutation(api.admin.users.updateUser, { userId: withCreditsId, aiCredits: 15 });
+    await admin.mutation(api.admin.users.updateUser, { userId: withCreditsId, aiCredits: 15 });
+    await admin.mutation(api.admin.users.updateUser, { userId: noRowId, aiCredits: 10 });
+
+    const buyerCredits = await admin.query(api.admin.users.getUserCredits, { userId: withCreditsId });
+    expect(buyerCredits.balance).toBe(15);
+    expect(buyerCredits.ledger.map((l: any) => [l.reason, l.delta])).toEqual([["admin_adjust", -10]]);
+
+    const freshCredits = await admin.query(api.admin.users.getUserCredits, { userId: noRowId });
+    expect(freshCredits.balance).toBe(10);
+    expect(freshCredits.ledger.map((l: any) => [l.reason, l.delta])).toEqual([["admin_adjust", 10]]);
+
+    await expect(
+      admin.mutation(api.admin.users.updateUser, { userId: withCreditsId, aiCredits: -1 })
+    ).rejects.toThrow("AI credits cannot be negative");
+  });
+
+  test("admin can list all purchases including deleted users and grant needs_review rows", async () => {
+    const t = convexTest(schema, import.meta.glob("./**/*.ts"));
+    const admin = t.withIdentity({ metadata: { isAdmin: "true" } });
+
+    const { userId, reviewPurchaseId } = await t.run(async (ctx) => {
+      const userId = await ctx.db.insert("users", { email: "buyer@example.com", name: "Buyer" });
+      await ctx.db.insert("creditPurchases", {
+        userId: undefined,
+        stripeSessionId: "cs_deleted",
+        status: "paid",
+        credits: 25,
+        creditsApplied: 25,
+        amountCharged: 499,
+        currency: "usd",
+        paidAt: 1_000,
+        createdAt: 1_000,
+        updatedAt: 1_000,
+      });
+      const reviewPurchaseId = await ctx.db.insert("creditPurchases", {
+        userId,
+        stripeSessionId: "cs_review",
+        status: "needs_review",
+        credits: 0,
+        creditsApplied: 0,
+        amountCharged: 499,
+        currency: "usd",
+        note: "price mismatch",
+        paidAt: 2_000,
+        createdAt: 2_000,
+        updatedAt: 2_000,
+      });
+      return { userId, reviewPurchaseId };
+    });
+
+    const before = await admin.query(api.admin.credits.getPurchases, {});
+    expect(before.summary).toMatchObject({
+      total: 2,
+      paid: 1,
+      needsReview: 1,
+      totalCreditsApplied: 25,
+    });
+    expect(before.purchases[0].stripeSessionId).toBe("cs_review");
+    expect(before.purchases[0].user?.email).toBe("buyer@example.com");
+    expect(before.purchases[1].stripeSessionId).toBe("cs_deleted");
+    expect(before.purchases[1].user).toBeNull();
+
+    const granted = await admin.mutation(api.admin.credits.grantPurchase, { purchaseId: reviewPurchaseId });
+    expect(granted.status).toBe("paid");
+    expect(granted.credits).toBeGreaterThan(0);
+
+    const userCredits = await admin.query(api.admin.users.getUserCredits, { userId });
+    expect(userCredits.balance).toBe(granted.credits);
+    expect(userCredits.purchases).toHaveLength(1);
+    expect(userCredits.purchases[0].status).toBe("paid");
+    expect(userCredits.ledger.map((l: any) => [l.reason, l.delta])).toEqual([["admin_grant", granted.credits]]);
+
+    await expect(
+      t.withIdentity({ metadata: { isAdmin: "false" } }).query(api.admin.credits.getPurchases, {})
+    ).rejects.toThrow("Not an admin");
+  });
 });

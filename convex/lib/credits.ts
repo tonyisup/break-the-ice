@@ -18,6 +18,7 @@ export const creditLedgerReason = v.union(
   v.literal("dispute"),
   v.literal("dispute_won"),
   v.literal("admin_grant"),
+  v.literal("admin_adjust"),
 );
 export type CreditLedgerReason = typeof creditLedgerReason.type;
 

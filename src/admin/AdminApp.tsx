@@ -15,6 +15,7 @@ import StylesPage from "./pages/styles/page";
 import TonesPage from "./pages/tones/page";
 import UsersPage from "./pages/users/page";
 import UserDetailsPage from "./pages/users/[userId]/page";
+import PurchasesPage from "./pages/purchases/page";
 import NewsletterPage from "./pages/newsletter/page";
 import FeedbackPage from "./pages/feedback/page";
 import DuplicatesPage from "./pages/duplicates/page";
@@ -45,6 +46,7 @@ export default function AdminApp() {
         <Route path="tones" element={<TonesPage />} />
         <Route path="users" element={<UsersPage />} />
         <Route path="users/:userId" element={<UserDetailsPage />} />
+        <Route path="purchases" element={<PurchasesPage />} />
         <Route path="newsletter" element={<NewsletterPage />} />
         <Route path="feedback" element={<FeedbackPage />} />
         <Route path="duplicates" element={<DuplicatesPage />} />

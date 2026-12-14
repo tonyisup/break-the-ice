@@ -13,6 +13,7 @@ import {
 	MoreHorizontal,
 	Mail,
 	Zap,
+	Coins,
 	ShieldCheck,
 	Ban,
 	Pencil,
@@ -48,6 +49,7 @@ export default function UsersPage() {
 	const [search, setSearch] = React.useState("")
 	const [editingUserId, setEditingUserId] = React.useState<Id<"users"> | null>(null)
 	const [editAiUsage, setEditAiUsage] = React.useState<number>(0)
+	const [editAiCredits, setEditAiCredits] = React.useState<number>(0)
 	const [editNewsletter, setEditNewsletter] = React.useState<boolean>(false)
 	const [isSaving, setIsSaving] = React.useState(false)
 
@@ -71,9 +73,10 @@ export default function UsersPage() {
 		}
 	}
 
-	const handleEdit = (user: Doc<"users">) => {
+	const handleEdit = (user: Doc<"users"> & { aiCredits?: number }) => {
 		setEditingUserId(user._id)
 		setEditAiUsage(user.aiUsage?.count ?? 0)
+		setEditAiCredits(user.aiCredits ?? 0)
 		setEditNewsletter(user.newsletterSubscriptionStatus === "subscribed")
 	}
 
@@ -86,6 +89,7 @@ export default function UsersPage() {
 			await updateUserMutation({
 				userId: editingUserId,
 				aiUsageCount: editAiUsage,
+				aiCredits: editAiCredits,
 				newsletterSubscriptionStatus: editNewsletter ? "subscribed" : "unsubscribed",
 				confirmSubscribe: prompt ? true : undefined,
 			})
@@ -171,6 +175,11 @@ export default function UsersPage() {
 											<span className="font-medium">AI Usage:</span>
 											<span className="text-muted-foreground">{user.aiUsage?.count || 0} generations</span>
 										</div>
+										<div className="flex items-center gap-2 text-xs">
+											<Coins className="size-3 text-emerald-600" />
+											<span className="font-medium">AI Credits:</span>
+											<span className="text-muted-foreground tabular-nums">{user.aiCredits ?? 0}</span>
+										</div>
 										{user.aiUsage?.cycleStart && (
 											<p className="text-[10px] text-muted-foreground ml-5">
 												Cycle reset: {new Date(user.aiUsage.cycleStart).toLocaleDateString()}
@@ -248,6 +257,19 @@ export default function UsersPage() {
 								value={editAiUsage}
 								onChange={(e) => setEditAiUsage(Math.max(0, parseInt(e.target.value) || 0))}
 							/>
+						</div>
+						<div className="grid gap-2">
+							<Label htmlFor="aiCredits">AI Credits</Label>
+							<Input
+								id="aiCredits"
+								type="number"
+								min={0}
+								value={editAiCredits}
+								onChange={(e) => setEditAiCredits(Math.max(0, parseInt(e.target.value) || 0))}
+							/>
+							<p className="text-xs text-muted-foreground">
+								Changes are recorded in the credit ledger as an admin adjustment.
+							</p>
 						</div>
 						<div className="flex items-center justify-between space-x-2">
 							<Label htmlFor="newsletter" className="flex flex-col gap-1">

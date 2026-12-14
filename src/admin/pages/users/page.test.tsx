@@ -35,6 +35,7 @@ describe('UsersPage', () => {
       email: 'user1@example.com',
       isAdmin: false,
       aiUsage: { count: 5 },
+      aiCredits: 25,
       subscriptionTier: 'free',
       newsletterSubscriptionStatus: 'unsubscribed'
     },
@@ -44,6 +45,7 @@ describe('UsersPage', () => {
         email: 'user2@example.com',
         isAdmin: true,
         aiUsage: { count: 10 },
+        aiCredits: 0,
         subscriptionTier: 'casual',
         newsletterSubscriptionStatus: 'subscribed'
       }
@@ -55,10 +57,11 @@ describe('UsersPage', () => {
     (useMutation as any).mockReturnValue(vi.fn());
   });
 
-  it('renders users list', () => {
+  it('renders users list with AI credits', () => {
     render(<UsersPage />);
     expect(screen.getByText('User One')).toBeInTheDocument();
     expect(screen.getByText('User Two')).toBeInTheDocument();
+    expect(screen.getByText('25')).toBeInTheDocument();
   });
 
   it('renders links to user details on names', () => {

@@ -16,6 +16,7 @@ import {
 	Sparkles,
 	Mail,
 	CalendarHeart,
+	Receipt,
 } from "lucide-react"
 import { Link, useLocation } from "react-router-dom"
 
@@ -59,6 +60,7 @@ const navGroups = [
     label: "Audience",
     items: [
       { title: "Users", url: "/admin/users", icon: User },
+      { title: "Purchases", url: "/admin/purchases", icon: Receipt },
       { title: "Newsletter", url: "/admin/newsletter", icon: Mail },
     ],
   },
