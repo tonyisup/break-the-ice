@@ -1,5 +1,5 @@
-import { QueryCtx } from "../_generated/server";
-import { latestActiveVersion } from "./taxonomy";
+import { QueryCtx } from "../_generated/server.js";
+import { latestActiveVersion } from "./taxonomy.js";
 
 export async function getActiveTakeoverTopicsHelper(ctx: QueryCtx) {
   const now = Date.now();

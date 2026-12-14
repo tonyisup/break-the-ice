@@ -1,15 +1,15 @@
 "use node"
 
-import { action, ActionCtx } from "../_generated/server";
+import { action, ActionCtx } from "../_generated/server.js";
 import { v } from "convex/values";
-import { internal } from "../_generated/api";
+import { internal } from "../_generated/api.js";
 import * as crypto from "crypto";
 import {
 	createSubscriptionNotificationEmail,
 	createSubscriptionVerificationEmail,
-} from "../lib/emails";
-import { subscribeNewsletterContact } from "../lib/newsletterSubscription";
-import { getResendApiKey } from "../lib/resend";
+} from "../lib/emails.js";
+import { subscribeNewsletterContact } from "../lib/newsletterSubscription.js";
+import { getResendApiKey } from "../lib/resend.js";
 
 const RESEND_EMAIL_API_URL = "https://api.resend.com/emails";
 

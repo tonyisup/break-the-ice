@@ -1,6 +1,6 @@
-import type { Doc } from "../_generated/dataModel";
-import type { QueryCtx } from "../_generated/server";
-import { latestActiveVersion, latestVersion, uniqueByKey } from "./taxonomy";
+import type { Doc } from "../_generated/dataModel.js";
+import type { QueryCtx } from "../_generated/server.js";
+import { latestActiveVersion, latestVersion, uniqueByKey } from "./taxonomy.js";
 
 type TaxonomyTable = "styles" | "tones" | "topics";
 type TaxonomyDoc = Doc<"styles"> | Doc<"tones"> | Doc<"topics">;

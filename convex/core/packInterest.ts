@@ -1,9 +1,9 @@
 import { v } from "convex/values";
-import { mutation, query } from "../_generated/server";
-import { PACK_OFFER } from "../lib/packOffer";
-import { findCanonicalUser } from "../lib/users";
-import { getUserOrCreate } from "./users";
-import { packSurface, type PackSurface } from "../lib/credits";
+import { mutation, query } from "../_generated/server.js";
+import { PACK_OFFER } from "../lib/packOffer.js";
+import { findCanonicalUser } from "../lib/users.js";
+import { getUserOrCreate } from "./users.js";
+import { packSurface, type PackSurface } from "../lib/credits.js";
 
 /** What the caller has already done with the offer, so it opens where they left it. */
 export const getMine = query({

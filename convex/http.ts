@@ -1,7 +1,7 @@
-import router from "./router";
-import { usersWebhook } from "./clerk";
-import { httpAction } from "./_generated/server";
-import { api, internal } from "./_generated/api";
+import router from "./router.js";
+import { usersWebhook } from "./clerk.js";
+import { httpAction } from "./_generated/server.js";
+import { api, internal } from "./_generated/api.js";
 
 const http = router;
 

@@ -4,9 +4,9 @@ import {
   ERROR_MESSAGES,
   MAX_QUESTION_TAG_LENGTH,
   MAX_QUESTION_TAGS,
-} from "../constants";
-import { convexErrorData } from "./errorData";
-import { normalizeQuestionTags } from "./questionTags";
+} from "../constants.js";
+import { convexErrorData } from "./errorData.js";
+import { normalizeQuestionTags } from "./questionTags.js";
 
 function validationError(tags: string[]) {
   try {

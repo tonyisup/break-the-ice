@@ -4,7 +4,7 @@
 // pure part, so the prompt can be tested; the examples are read in internal/generation.ts.
 // How it was measured against the long prompt is in evals/README.md.
 
-import { editorialReasonLabels } from "./questionReviewValidators";
+import { editorialReasonLabels } from "./questionReviewValidators.js";
 
 /**
  * Recorded on every run the brief wrote, so runs made with different wording can be told

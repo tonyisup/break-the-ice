@@ -1,11 +1,11 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
-import schema from "./schema";
-import { fingerprintText } from "./lib/promptArchitecture";
-import { PRIVATE_EMBEDDING_CLEAR_PAGE_SIZE } from "./internal/migrations";
-import type { Doc, Id } from "./_generated/dataModel";
+import { api, internal } from "./_generated/api.js";
+import schema from "./schema.js";
+import { fingerprintText } from "./lib/promptArchitecture.js";
+import { PRIVATE_EMBEDDING_CLEAR_PAGE_SIZE } from "./internal/migrations.js";
+import type { Doc, Id } from "./_generated/dataModel.js";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {

@@ -1,6 +1,6 @@
 import { v } from "convex/values";
-import { internalAction } from "../_generated/server";
-import { gatherPruningTargetsImpl } from "./pruning";
+import { internalAction } from "../_generated/server.js";
+import { gatherPruningTargetsImpl } from "./pruning.js";
 
 export const manualTrigger = internalAction({
 	args: {},

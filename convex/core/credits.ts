@@ -1,12 +1,12 @@
 "use node";
 
 import { ConvexError, v } from "convex/values";
-import { action } from "../_generated/server";
-import { api, internal } from "../_generated/api";
-import { ERROR_CODES, ERROR_MESSAGES } from "../constants";
-import { packSurface } from "../lib/credits";
-import { PACK_OFFER } from "../lib/packOffer";
-import { returnOrigin, safeReturnPath, sessionFields, stripeClient } from "../lib/stripe";
+import { action } from "../_generated/server.js";
+import { api, internal } from "../_generated/api.js";
+import { ERROR_CODES, ERROR_MESSAGES } from "../constants.js";
+import { packSurface } from "../lib/credits.js";
+import { PACK_OFFER } from "../lib/packOffer.js";
+import { returnOrigin, safeReturnPath, sessionFields, stripeClient } from "../lib/stripe.js";
 
 // Buying a pack of AI credits (lib/credits.ts) with Stripe Checkout, Stripe Managed Payments
 // as merchant of record:

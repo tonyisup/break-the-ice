@@ -1,15 +1,15 @@
 import { v } from "convex/values";
 import { doc } from "convex-helpers/validators";
-import { action, ActionCtx, internalAction, internalMutation, internalQuery, mutation, query } from "../_generated/server";
-import { internal } from "../_generated/api";
-import { Doc, Id } from "../_generated/dataModel";
-import { ensureAdmin } from "../auth";
-import { cosineSimilarity } from "../lib/embeddings";
-import schema from "../schema";
-import { editorialReason } from "../lib/questionReviewValidators";
-import { recordReview, reviewReason, shownWording, snapshot, syncReviewedEmbedding } from "../lib/questionReview";
-import { isPrivateUserQuestion, isQuestionPublic, isRetiredQuestion, isUserWrittenQuestion, normalizedRetirement } from "../lib/questionAccess";
-import { NO_VERDICT } from "../lib/qualityCheck";
+import { action, ActionCtx, internalAction, internalMutation, internalQuery, mutation, query } from "../_generated/server.js";
+import { internal } from "../_generated/api.js";
+import type { Doc, Id } from "../_generated/dataModel.js";
+import { ensureAdmin } from "../auth.js";
+import { cosineSimilarity } from "../lib/embeddings.js";
+import schema from "../schema.js";
+import { editorialReason } from "../lib/questionReviewValidators.js";
+import { recordReview, reviewReason, shownWording, snapshot, syncReviewedEmbedding } from "../lib/questionReview.js";
+import { isPrivateUserQuestion, isQuestionPublic, isRetiredQuestion, isUserWrittenQuestion, normalizedRetirement } from "../lib/questionAccess.js";
+import { NO_VERDICT } from "../lib/qualityCheck.js";
 
 // Shared return validators for type safety
 export const pruningSettingsValidator = v.object({

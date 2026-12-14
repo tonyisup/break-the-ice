@@ -2,18 +2,18 @@
 
 import { createHash } from "node:crypto";
 import { ConvexError, v, type Infer } from "convex/values";
-import { internalAction, type ActionCtx } from "../_generated/server";
-import { internal } from "../_generated/api";
-import { assertEvalsEnabled, checkEvalCandidates, evalDefinitionsResult, evalFingerprint } from "../lib/evalChecks";
+import { internalAction, type ActionCtx } from "../_generated/server.js";
+import { internal } from "../_generated/api.js";
+import { assertEvalsEnabled, checkEvalCandidates, evalDefinitionsResult, evalFingerprint } from "../lib/evalChecks.js";
 import {
   DEFAULT_GENERATION_TEMPERATURE,
   GENERATION_MODEL,
   UNUSABLE_OUTPUT_ATTEMPTS,
   maxOutputTokens,
   runPreviewQuestionGeneration,
-} from "../lib/generationRunner";
-import { MAX_BATCH_SIZE } from "../lib/promptArchitecture";
-import { embed } from "../lib/retriever";
+} from "../lib/generationRunner.js";
+import { MAX_BATCH_SIZE } from "../lib/promptArchitecture.js";
+import { embed } from "../lib/retriever.js";
 
 const DEFAULT_NEIGHBOURS = 5;
 // Personal and unpublished rows are dropped after the search, so search wider than needed,

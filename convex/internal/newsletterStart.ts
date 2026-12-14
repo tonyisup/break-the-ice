@@ -1,15 +1,15 @@
-import { ActionCtx, internalAction } from "../_generated/server";
-import { internal } from "../_generated/api";
+import { ActionCtx, internalAction } from "../_generated/server.js";
+import { internal } from "../_generated/api.js";
 import { v } from "convex/values";
-import { Doc } from "../_generated/dataModel";
-import { getResendApiKey } from "../lib/resend";
+import type { Doc } from "../_generated/dataModel.js";
+import { getResendApiKey } from "../lib/resend.js";
 import {
 	NEWSLETTER_TIME_ZONE,
 	canEmailNewsletterTo,
 	isLiveNewsletterDeployment,
 	newsletterSendHourFor,
-} from "../lib/newsletterSending";
-import { PROCESSING_STALE_MS } from "./newsletterDelivery";
+} from "../lib/newsletterSending.js";
+import { PROCESSING_STALE_MS } from "./newsletterDelivery.js";
 
 const DEFAULT_BATCH_SIZE = 100;
 // A send that fails late in the evening still has retries left after midnight Pacific, when the

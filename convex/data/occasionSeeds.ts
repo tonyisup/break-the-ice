@@ -1,4 +1,4 @@
-import type { OccasionCopy } from "../lib/occasions";
+import type { OccasionCopy } from "../lib/occasions.js";
 
 /*
  * The occasion decks the app shipped with in v0.12.0.0, when they lived in the app's code.

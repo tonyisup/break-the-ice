@@ -1,8 +1,8 @@
-import { getAiPlanLimit } from "../lib/aiPlanLimits";
+import { getAiPlanLimit } from "../lib/aiPlanLimits.js";
 import { v } from "convex/values";
-import { query } from "../_generated/server";
-import { collectUserCandidates } from "../lib/users";
-import { ignoredWorkspaceArg } from "../lib/ignoredWorkspaceArg";
+import { query } from "../_generated/server.js";
+import { collectUserCandidates } from "../lib/users.js";
+import { ignoredWorkspaceArg } from "../lib/ignoredWorkspaceArg.js";
 
 /**
  * What the caller's account allows. Billing is per person: the subscription fields live on

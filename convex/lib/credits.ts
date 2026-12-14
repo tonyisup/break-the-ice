@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { PACK_OFFER } from "./packOffer";
+import { PACK_OFFER } from "./packOffer.js";
 
 // AI credits: one credit pays for one AI request (a feed batch or a remix) once a person's free
 // allowance is used up. They are bought in packs through Stripe Checkout (core/credits.ts),

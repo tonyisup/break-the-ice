@@ -1,5 +1,5 @@
 import { ConvexError } from "convex/values";
-import { ERROR_CODES, ERROR_MESSAGES, MAX_QUESTION_TEXT_LENGTH } from "../constants";
+import { ERROR_CODES, ERROR_MESSAGES, MAX_QUESTION_TEXT_LENGTH } from "../constants.js";
 
 /**
  * The trimmed text of a question someone wrote, checked before it is saved. Blank or

@@ -1,7 +1,7 @@
 import { v } from "convex/values";
-import { query } from "../_generated/server";
-import { generationProgressStage } from "../lib/generationProgress";
-import { findCanonicalUser } from "../lib/users";
+import { query } from "../_generated/server.js";
+import { generationProgressStage } from "../lib/generationProgress.js";
+import { findCanonicalUser } from "../lib/users.js";
 
 /** The stage of one of the signed-in person's own feed generations. */
 export const getGenerationProgress = query({

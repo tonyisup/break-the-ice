@@ -1,10 +1,10 @@
 import { v } from "convex/values";
-import { internalMutation, internalQuery } from "../_generated/server";
-import { internal } from "../_generated/api";
-import { styleFields, mapStyle } from "../lib/styleHelpers";
-import { Doc } from "../_generated/dataModel";
-import { normalizeSelectionSeed } from "../lib/random";
-import { latestActiveVersion } from "../lib/taxonomy";
+import { internalMutation, internalQuery } from "../_generated/server.js";
+import { internal } from "../_generated/api.js";
+import { styleFields, mapStyle } from "../lib/styleHelpers.js";
+import type { Doc } from "../_generated/dataModel.js";
+import { normalizeSelectionSeed } from "../lib/random.js";
+import { latestActiveVersion } from "../lib/taxonomy.js";
 
 const STYLE_BACKFILL_BATCH_SIZE = 100;
 

@@ -1,7 +1,7 @@
-import type { Doc, Id } from "../_generated/dataModel";
-import type { QueryCtx } from "../_generated/server";
-import { isQuestionPublic } from "./questionAccess";
-import { resolveTaxonomySlug } from "./taxonomyLookup";
+import type { Doc, Id } from "../_generated/dataModel.js";
+import type { QueryCtx } from "../_generated/server.js";
+import { isQuestionPublic } from "./questionAccess.js";
+import { resolveTaxonomySlug } from "./taxonomyLookup.js";
 
 export type TaxonomyLabel = { name: string; color: string };
 export type QuestionLabels = {

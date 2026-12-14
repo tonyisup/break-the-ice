@@ -1,9 +1,9 @@
 import { convexTest } from "convex-test";
 import { afterEach, expect, test, vi } from "vitest";
-import { api, internal } from "../_generated/api";
-import schema from "../schema";
-import { convexFunctionModules } from "../../vitestConvexModules";
-import { summary } from "./packInterest";
+import { api, internal } from "../_generated/api.js";
+import schema from "../schema.js";
+import { convexFunctionModules } from "../../vitestConvexModules.js";
+import { summary } from "./packInterest.js";
 
 afterEach(() => vi.unstubAllEnvs());
 

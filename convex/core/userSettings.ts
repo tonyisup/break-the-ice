@@ -1,14 +1,14 @@
 import { v } from "convex/values";
-import { mutation, query, type QueryCtx } from "../_generated/server";
-import { internal } from "../_generated/api";
-import { Id } from "../_generated/dataModel";
-import { findUserQuestion, findUserStyle, findUserTone } from "../lib/userEngagement";
-import { ignoredWorkspaceArg } from "../lib/ignoredWorkspaceArg";
-import { getUserOrCreate } from "./users";
-import { canReadQuestion, readableQuestionIds, withoutVerdict } from "../lib/questionAccess";
-import { findCanonicalUser } from "../lib/users";
-import { latestActiveVersion } from "../lib/taxonomy";
-import { findTaxonomyVersions } from "../lib/taxonomyLookup";
+import { mutation, query, type QueryCtx } from "../_generated/server.js";
+import { internal } from "../_generated/api.js";
+import type { Id } from "../_generated/dataModel.js";
+import { findUserQuestion, findUserStyle, findUserTone } from "../lib/userEngagement.js";
+import { ignoredWorkspaceArg } from "../lib/ignoredWorkspaceArg.js";
+import { getUserOrCreate } from "./users.js";
+import { canReadQuestion, readableQuestionIds, withoutVerdict } from "../lib/questionAccess.js";
+import { findCanonicalUser } from "../lib/users.js";
+import { latestActiveVersion } from "../lib/taxonomy.js";
+import { findTaxonomyVersions } from "../lib/taxonomyLookup.js";
 
 export const getSettings = query({
 	args: ignoredWorkspaceArg,

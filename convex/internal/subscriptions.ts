@@ -1,4 +1,4 @@
-import { internalMutation } from "../_generated/server";
+import { internalMutation } from "../_generated/server.js";
 import { v } from "convex/values";
 
 export const createPendingSubscription = internalMutation({

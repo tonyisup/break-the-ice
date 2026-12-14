@@ -1,11 +1,11 @@
 import { convexTest } from "convex-test";
 import { Webhook } from "svix";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import schema from "./schema";
-import { convexFunctionModules } from "../vitestConvexModules";
-import { USER_DELETION_PAGE_SIZE } from "./internal/userDeletion";
+import { api, internal } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import schema from "./schema.js";
+import { convexFunctionModules } from "../vitestConvexModules.js";
+import { USER_DELETION_PAGE_SIZE } from "./internal/userDeletion.js";
 
 const newTest = () => convexTest(schema, convexFunctionModules);
 type Test = ReturnType<typeof newTest>;

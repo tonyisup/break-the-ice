@@ -1,16 +1,16 @@
 "use node";
 
 import { v } from "convex/values";
-import { action, type ActionCtx } from "../_generated/server";
-import { api, internal } from "../_generated/api";
-import { Doc, type Id } from "../_generated/dataModel";
-import { aiAllowanceOf, ensureAiRequestAllowed } from "../lib/aiRateLimit";
-import { isProgressKey } from "../lib/generationProgress";
-import { createProgressReporter } from "../lib/generationProgressReporter";
-import { ignoredWorkspaceArg } from "../lib/ignoredWorkspaceArg";
-import { clampBatchSize } from "../lib/promptArchitecture";
-import { withoutVerdict } from "../lib/questionAccess";
-import { MAX_FEED_GENERATION_COUNT } from "../constants";
+import { action, type ActionCtx } from "../_generated/server.js";
+import { api, internal } from "../_generated/api.js";
+import type { Doc, Id } from "../_generated/dataModel.js";
+import { aiAllowanceOf, ensureAiRequestAllowed } from "../lib/aiRateLimit.js";
+import { isProgressKey } from "../lib/generationProgress.js";
+import { createProgressReporter } from "../lib/generationProgressReporter.js";
+import { ignoredWorkspaceArg } from "../lib/ignoredWorkspaceArg.js";
+import { clampBatchSize } from "../lib/promptArchitecture.js";
+import { withoutVerdict } from "../lib/questionAccess.js";
+import { MAX_FEED_GENERATION_COUNT } from "../constants.js";
 
 export const generateAIQuestionForFeed = action({
 	args: {

@@ -2,14 +2,14 @@
 import { convexTest } from "convex-test";
 import OpenAI, { APIError } from "openai";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import schema from "./schema";
-import { convexErrorData } from "./lib/errorData";
-import { DEFAULT_BLUEPRINT_SLUG, fingerprintText } from "./lib/promptArchitecture";
-import { BRIEF_SYSTEM_PROMPT } from "./lib/brief";
-import { openRouterClient } from "./lib/generationRunner";
-import { spendDay } from "./lib/aiSpend";
+import { api, internal } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import schema from "./schema.js";
+import { convexErrorData } from "./lib/errorData.js";
+import { DEFAULT_BLUEPRINT_SLUG, fingerprintText } from "./lib/promptArchitecture.js";
+import { BRIEF_SYSTEM_PROMPT } from "./lib/brief.js";
+import { openRouterClient } from "./lib/generationRunner.js";
+import { spendDay } from "./lib/aiSpend.js";
 
 const ADMIN = { subject: "admin-clerk", tokenIdentifier: "test|admin-clerk", metadata: { isAdmin: "true" } };
 

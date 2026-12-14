@@ -2,13 +2,13 @@
 import { convexTest } from "convex-test";
 import { APIConnectionTimeoutError, APIError } from "openai";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
-import schema from "./schema";
-import { ERROR_CODES } from "./constants";
-import { dailyCaps, isWithinBudget, PAID_SPEND_ALERT_USD, spendDay } from "./lib/aiSpend";
-import { changeCredits } from "./lib/aiUsage";
-import { convexErrorData } from "./lib/errorData";
-import { openRouterClient } from "./lib/generationRunner";
+import { api, internal } from "./_generated/api.js";
+import schema from "./schema.js";
+import { ERROR_CODES } from "./constants.js";
+import { dailyCaps, isWithinBudget, PAID_SPEND_ALERT_USD, spendDay } from "./lib/aiSpend.js";
+import { changeCredits } from "./lib/aiUsage.js";
+import { convexErrorData } from "./lib/errorData.js";
+import { openRouterClient } from "./lib/generationRunner.js";
 
 // Spending bought credits: free use first, then credits; a credit request runs on the paid
 // budget; a failed or empty credit request gives the credit back. The model call is the only

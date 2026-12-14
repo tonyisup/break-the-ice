@@ -1,10 +1,10 @@
 "use node";
 
 import { v } from "convex/values";
-import { action, internalAction, type ActionCtx } from "./_generated/server";
-import { internal } from "./_generated/api";
-import { subscribeNewsletterContact } from "./lib/newsletterSubscription";
-import { getResendContactsApiKey } from "./lib/resend";
+import { action, internalAction, type ActionCtx } from "./_generated/server.js";
+import { internal } from "./_generated/api.js";
+import { subscribeNewsletterContact } from "./lib/newsletterSubscription.js";
+import { getResendContactsApiKey } from "./lib/resend.js";
 
 const AUDIENCE_ID = "7c132839-8e29-4e94-a1d1-61c9f3c3d299"; // From n8n workflow
 

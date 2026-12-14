@@ -1,7 +1,7 @@
 import { v } from "convex/values";
-import { internal } from "../_generated/api";
-import { internalMutation } from "../_generated/server";
-import { generationProgressStage } from "../lib/generationProgress";
+import { internal } from "../_generated/api.js";
+import { internalMutation } from "../_generated/server.js";
+import { generationProgressStage } from "../lib/generationProgress.js";
 
 /** A finished request's progress is only useful while its page is waiting. */
 export const GENERATION_PROGRESS_KEEP_MS = 60 * 60 * 1000;

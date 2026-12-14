@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
-import { mutation, query, type QueryCtx } from "../_generated/server";
-import type { Doc, Id } from "../_generated/dataModel";
-import { ensureAdmin } from "../auth";
+import { mutation, query, type QueryCtx } from "../_generated/server.js";
+import type { Doc, Id } from "../_generated/dataModel.js";
+import { ensureAdmin } from "../auth.js";
 import {
   DEFAULT_OCCASION_ACCENT,
   MAX_OCCASION_QUESTIONS,
@@ -14,8 +14,8 @@ import {
   occasionStatus,
   type OccasionCopy,
   type OccasionDeckCounts,
-} from "../lib/occasions";
-import { createLabelResolver, isListableQuestion, questionWording, readListableQuestions } from "../lib/occasionQuestions";
+} from "../lib/occasions.js";
+import { createLabelResolver, isListableQuestion, questionWording, readListableQuestions } from "../lib/occasionQuestions.js";
 
 /*
  * Curating occasion decks: their page copy, which library questions each holds, which of

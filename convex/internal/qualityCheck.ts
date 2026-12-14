@@ -1,11 +1,11 @@
 "use node";
 
 import { v } from "convex/values";
-import { internalAction, type ActionCtx } from "../_generated/server";
-import { internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
-import { ensureAiBudget, keptAiReservation } from "../lib/aiSpendGuard";
-import { assertEvalsEnabled } from "../lib/evalChecks";
+import { internalAction, type ActionCtx } from "../_generated/server.js";
+import { internal } from "../_generated/api.js";
+import type { Id } from "../_generated/dataModel.js";
+import { ensureAiBudget, keptAiReservation } from "../lib/aiSpendGuard.js";
+import { assertEvalsEnabled } from "../lib/evalChecks.js";
 import {
   GENERATION_PROVIDER,
   UnusableOutputError,
@@ -14,7 +14,7 @@ import {
   createChatCompletionWithRetry,
   getChatCompletionContent,
   markRunFailed,
-} from "../lib/generationRunner";
+} from "../lib/generationRunner.js";
 import {
   QUALITY_CHECK_MAX_OUTPUT_TOKENS,
   QUALITY_CHECK_MODEL,
@@ -31,7 +31,7 @@ import {
   type QualityCheckContext,
   type QualityCheckSubject,
   type QualityVerdict,
-} from "../lib/qualityCheck";
+} from "../lib/qualityCheck.js";
 
 /** Who pays for a check: system spend, or paid spend after a request a bought credit paid for. */
 type CheckSpendClass = "system" | "paid";

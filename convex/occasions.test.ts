@@ -1,11 +1,11 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
-import schema from "./schema";
-import { MAX_OCCASION_SAMPLES } from "./lib/occasions";
-import { OCCASION_SEEDS } from "./data/occasionSeeds";
+import { api, internal } from "./_generated/api.js";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import schema from "./schema.js";
+import { MAX_OCCASION_SAMPLES } from "./lib/occasions.js";
+import { OCCASION_SEEDS } from "./data/occasionSeeds.js";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {

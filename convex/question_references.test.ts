@@ -1,11 +1,11 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { describe, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import type { MutationCtx } from "./_generated/server";
-import schema from "./schema";
-import { pickUntilMarked } from "./internal/newsletter";
+import { api, internal } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import type { MutationCtx } from "./_generated/server.js";
+import schema from "./schema.js";
+import { pickUntilMarked } from "./internal/newsletter.js";
 
 const ADMIN = { subject: "admin-clerk", tokenIdentifier: "test|admin-clerk", metadata: { isAdmin: "true" } };
 const counters = { totalLikes: 0, totalShows: 0, averageViewDuration: 0 };

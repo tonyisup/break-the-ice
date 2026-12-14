@@ -17,7 +17,7 @@
 // Convex env vars below, no deploy needed.
 
 import { v } from "convex/values";
-import { getZonedCalendarDate } from "./timezone";
+import { getZonedCalendarDate } from "./timezone.js";
 
 export const spendClassValidator = v.union(v.literal("user"), v.literal("system"), v.literal("paid"));
 export type SpendClass = typeof spendClassValidator.type;

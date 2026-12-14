@@ -1,7 +1,7 @@
-import type { Doc } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
-import { internal } from "../_generated/api";
-import { isPrivateUserQuestion } from "./questionAccess";
+import type { Doc } from "../_generated/dataModel.js";
+import type { MutationCtx } from "../_generated/server.js";
+import { internal } from "../_generated/api.js";
+import { isPrivateUserQuestion } from "./questionAccess.js";
 
 export function snapshot(question: Doc<"questions">) {
   return {

@@ -1,8 +1,8 @@
 import { v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
-import { mutation, query } from "../_generated/server";
-import { ensureAdmin } from "../auth";
-import { latestVersion } from "../lib/taxonomy";
+import { mutation, query } from "../_generated/server.js";
+import { ensureAdmin } from "../auth.js";
+import { latestVersion } from "../lib/taxonomy.js";
 
 // Nothing reads a prompt blueprint since the short brief (lib/brief.ts) replaced them. These
 // functions stay for one release, so an admin page that was open during the deploy keeps

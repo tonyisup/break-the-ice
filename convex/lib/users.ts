@@ -1,6 +1,6 @@
 import { ConvexError } from "convex/values";
-import { Doc } from "../_generated/dataModel";
-import { MutationCtx, QueryCtx } from "../_generated/server";
+import type { Doc } from "../_generated/dataModel.js";
+import { MutationCtx, QueryCtx } from "../_generated/server.js";
 
 type UserLookup = {
   tokenIdentifier?: string | null;

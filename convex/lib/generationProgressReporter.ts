@@ -1,7 +1,7 @@
-import { internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
-import type { ActionCtx } from "../_generated/server";
-import type { GenerationProgressStage } from "./generationProgress";
+import { internal } from "../_generated/api.js";
+import type { Id } from "../_generated/dataModel.js";
+import type { ActionCtx } from "../_generated/server.js";
+import type { GenerationProgressStage } from "./generationProgress.js";
 
 /**
  * Writes a generation's stages in order without holding up the model's stream. Progress is only

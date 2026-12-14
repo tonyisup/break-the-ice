@@ -1,7 +1,7 @@
 import { v } from "convex/values";
-import { internalQuery } from "../_generated/server";
-import { AI_USAGE_CYCLE_MS, getAiPlanLimit } from "../lib/aiPlanLimits";
-import { PACK_OFFER } from "../lib/packOffer";
+import { internalQuery } from "../_generated/server.js";
+import { AI_USAGE_CYCLE_MS, getAiPlanLimit } from "../lib/aiPlanLimits.js";
+import { PACK_OFFER } from "../lib/packOffer.js";
 
 /**
  * The numbers behind the pack offer, for the owner:

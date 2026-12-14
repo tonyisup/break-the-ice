@@ -1,9 +1,9 @@
 "use node";
 
 import { Resend, type ErrorResponse } from "resend";
-import { internal } from "../_generated/api";
-import type { ActionCtx } from "../_generated/server";
-import { getResendContactsApiKey } from "./resend";
+import { internal } from "../_generated/api.js";
+import type { ActionCtx } from "../_generated/server.js";
+import { getResendContactsApiKey } from "./resend.js";
 
 const NEWSLETTER_SEGMENT_ID = "7c132839-8e29-4e94-a1d1-61c9f3c3d299";
 const RESEND_CONTACTS_API_BASE_URL = "https://api.resend.com";

@@ -1,7 +1,7 @@
 import { v } from "convex/values";
-import { query } from "../_generated/server";
-import { creditPurchaseStatus, disputeOutcomeValidator } from "../lib/credits";
-import { findCanonicalUser } from "../lib/users";
+import { query } from "../_generated/server.js";
+import { creditPurchaseStatus, disputeOutcomeValidator } from "../lib/credits.js";
+import { findCanonicalUser } from "../lib/users.js";
 
 /**
  * Where the caller's purchase for a Stripe Checkout Session stands, for the /credits page to

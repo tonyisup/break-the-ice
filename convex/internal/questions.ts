@@ -1,15 +1,15 @@
 import { v } from "convex/values";
-import { internalQuery, internalMutation, internalAction, type QueryCtx } from "../_generated/server";
-import { Doc, Id } from "../_generated/dataModel";
-import { internal } from "../_generated/api";
-import { embed } from "../lib/retriever";
-import { getActiveTakeoverTopicsHelper } from "../lib/takeover";
-import { cosineSimilarity } from "../lib/embeddings";
+import { internalQuery, internalMutation, internalAction, type QueryCtx } from "../_generated/server.js";
+import type { Doc, Id } from "../_generated/dataModel.js";
+import { internal } from "../_generated/api.js";
+import { embed } from "../lib/retriever.js";
+import { getActiveTakeoverTopicsHelper } from "../lib/takeover.js";
+import { cosineSimilarity } from "../lib/embeddings.js";
 import { doc } from "convex-helpers/validators";
-import schema from "../schema";
-import { duplicateGroup } from "../lib/questionReferences";
-import { isPrivateUserQuestion, isQuestionPublic, isRetiredQuestion } from "../lib/questionAccess";
-import { isQuestionAllowedByPreferences, resolveQuestionPreferenceFilters, type QuestionPreferenceFilters } from "../lib/questionPreferences";
+import schema from "../schema.js";
+import { duplicateGroup } from "../lib/questionReferences.js";
+import { isPrivateUserQuestion, isQuestionPublic, isRetiredQuestion } from "../lib/questionAccess.js";
+import { isQuestionAllowedByPreferences, resolveQuestionPreferenceFilters, type QuestionPreferenceFilters } from "../lib/questionPreferences.js";
 
 export const questionByIdResultValidator = v.nullable(doc(schema, "questions"));
 

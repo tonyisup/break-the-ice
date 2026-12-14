@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { query } from "../_generated/server";
+import { query } from "../_generated/server.js";
 
 /**
  * Workspaces are gone. Apps loaded before that still ask for this list when the account menu

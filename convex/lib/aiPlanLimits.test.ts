@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { getAiPlanLimit } from "./aiPlanLimits";
+import { getAiPlanLimit } from "./aiPlanLimits.js";
 
 afterEach(() => vi.unstubAllEnvs());
 it("reads the allowance from MAX_FREE_AIGEN, and defaults to 10", () => {

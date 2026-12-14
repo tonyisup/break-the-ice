@@ -2,10 +2,10 @@
 
 import Stripe from "stripe";
 import { v } from "convex/values";
-import { internalAction, type ActionCtx } from "../_generated/server";
-import { internal } from "../_generated/api";
-import { paymentIntentOf, sessionFields, stripeClient } from "../lib/stripe";
-import { PACK_OFFER } from "../lib/packOffer";
+import { internalAction, type ActionCtx } from "../_generated/server.js";
+import { internal } from "../_generated/api.js";
+import { paymentIntentOf, sessionFields, stripeClient } from "../lib/stripe.js";
+import { PACK_OFFER } from "../lib/packOffer.js";
 
 // A refund or dispute may beat checkout. Only create a pending purchase if the intent
 // carries the pack marker set by startCheckout. Let lookup failures reach the retry path.
