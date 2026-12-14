@@ -1,5 +1,7 @@
-import { v } from "convex/values";
-import { internalMutation, type MutationCtx } from "../_generated/server";
+import { ConvexError, v } from "convex/values";
+import { defineRateLimits } from "convex-helpers/server/rateLimit";
+import { ERROR_CODES, ERROR_MESSAGES } from "../constants";
+import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
 import { changeCredits } from "../lib/aiUsage";
 import {
@@ -27,6 +29,26 @@ import { PACK_OFFER } from "../lib/packOffer";
 //   refund, dispute, dispute won ─► same rule ─► balance += worth − applied so far
 
 type Purchase = Doc<"creditPurchases">;
+
+// Opening checkout must never use up the return page's two checks per purchase.
+const { rateLimit } = defineRateLimits({
+  startCheckout: { kind: "token bucket", rate: 5, period: 60_000, capacity: 5 },
+  confirmCheckout: { kind: "token bucket", rate: 10, period: 60_000, capacity: 10 },
+});
+
+export const consumeCheckoutLimit = internalMutation({
+  args: { name: v.union(v.literal("startCheckout"), v.literal("confirmCheckout")), userId: v.id("users") },
+  returns: v.null(),
+  handler: async (ctx, { name, userId }) => {
+    const { ok, retryAt } = await rateLimit(ctx, { name, key: userId });
+    if (!ok) throw new ConvexError({
+      code: ERROR_CODES.CHECKOUT_RATE_LIMITED,
+      message: ERROR_MESSAGES.CHECKOUT_RATE_LIMITED,
+      retryAt,
+    });
+    return null;
+  },
+});
 
 /** What a purchase should have added to the person's balance, given what is known of it. */
 export function purchaseWorth(purchase: Pick<Purchase, "paidAt" | "status" | "credits" | "amountRefunded" | "amountCharged" | "disputeStatus" | "userId">): number {
@@ -96,12 +118,18 @@ async function firstDelivery(ctx: MutationCtx, eventId: string | undefined, type
   return true;
 }
 
-async function byPaymentIntent(ctx: MutationCtx, paymentIntentId: string): Promise<Purchase | null> {
+async function byPaymentIntent(ctx: QueryCtx, paymentIntentId: string): Promise<Purchase | null> {
   return await ctx.db
     .query("creditPurchases")
     .withIndex("by_stripePaymentIntentId", (q) => q.eq("stripePaymentIntentId", paymentIntentId))
     .first();
 }
+
+export const hasPurchase = internalQuery({
+  args: { paymentIntentId: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, { paymentIntentId }) => !!(await byPaymentIntent(ctx, paymentIntentId)),
+});
 
 /** The purchase a charge event is about, made as a `pending` row if the payment hasn't arrived yet. */
 async function purchaseForCharge(ctx: MutationCtx, paymentIntentId: string): Promise<Purchase> {

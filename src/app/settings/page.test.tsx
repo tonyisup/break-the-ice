@@ -1,7 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { api } from "../../../convex/_generated/api";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import SettingsPage from "./page";
 import { useQuery } from "convex/react";
+
+const startCheckout = vi.fn();
+const record = vi.fn();
+const leaveTo = vi.fn();
+const captureAnalytics = vi.fn();
+vi.mock("@/lib/navigation", () => ({ leaveTo: (url: string) => leaveTo(url) }));
+vi.mock("@/lib/analytics", () => ({ captureAnalytics: (...args: unknown[]) => captureAnalytics(...args) }));
 
 const mockUseAuth = vi.fn();
 const mockUseStorageContext = vi.fn();
@@ -9,6 +17,8 @@ const mockUseSearchParams = vi.fn();
 
 vi.mock("convex/react", () => ({
   useQuery: vi.fn(),
+  useAction: () => startCheckout,
+  useMutation: () => record,
 }));
 
 vi.mock("@clerk/clerk-react", () => ({
@@ -85,6 +95,8 @@ vi.mock("sonner", () => ({
 vi.mock("../../../convex/_generated/api", () => ({
   api: {
     core: {
+      credits: { startCheckout: "startCheckout" },
+      packInterest: { record: "record" },
       styles: { getStyles: "getStyles" },
       tones: { getTones: "getTones" },
       users: { getCurrentUser: "getCurrentUser" },
@@ -104,6 +116,7 @@ describe("SettingsPage", () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.stubEnv("VITE_PACKS_ENABLED", "false");
     mockUseAuth.mockReturnValue({ isSignedIn: true });
     mockUseSearchParams.mockReturnValue([new URLSearchParams()]);
     mockUseStorageContext.mockReturnValue({
@@ -130,6 +143,39 @@ describe("SettingsPage", () => {
       if (queryFn === "getCurrentUser") return { _id: "user-1", email: "user@example.com" };
       return undefined;
     });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    window.history.replaceState(null, "", "/");
+  });
+
+  it.each([[20, 0], [5, 1]])("offers checkout after %i free generations with a balance of %i", async (count, credits) => {
+    vi.stubEnv("VITE_PACKS_ENABLED", "true");
+    window.history.replaceState(null, "", "/settings?expand=subscription");
+    mockUseSearchParams.mockReturnValue([new URLSearchParams(window.location.search)]);
+    const cycleStart = new Date(2026, 0, 1, 12).getTime();
+    const user = { aiLimit: 20, aiUsage: { count, cycleStart }, aiCredits: credits };
+    vi.mocked(useQuery).mockImplementation((...args) => args[0] === api.core.users.getCurrentUser ? user : mockHiddenQuestionObjects);
+    startCheckout.mockResolvedValue({ url: "https://checkout.stripe.com/test" });
+    render(<SettingsPage />);
+    expect(screen.getByText(`${count} of 20 used`)).toBeInTheDocument();
+    expect(screen.getByText("Resets on January 31.")).toBeInTheDocument();
+    expect(screen.getByText(credits ? "1 credit" : "0 credits")).toBeInTheDocument();
+    expect(captureAnalytics).toHaveBeenCalledWith("pack_offer_shown", { surface: "settings" });
+    fireEvent.click(screen.getByRole("button", { name: "Get 25 credits for $5" }));
+    expect(record).toHaveBeenCalledWith({ offer: "pack-25-usd-5", surface: "settings", step: "asked" });
+    expect(startCheckout).toHaveBeenCalledWith({
+      surface: "settings", origin: window.location.origin, returnPath: "/settings?expand=subscription",
+    });
+    await vi.waitFor(() => expect(leaveTo).toHaveBeenCalledWith("https://checkout.stripe.com/test"));
+  });
+
+  it("keeps the balance visible without a purchase prompt when sales are disabled", () => {
+    render(<SettingsPage />);
+    expect(screen.getByText("0 credits")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Get 25/ })).toBeNull();
+    expect(record).not.toHaveBeenCalled();
   });
 
   it("shows style and tone controls", () => {
@@ -170,8 +216,8 @@ describe("SettingsPage", () => {
     expect(screen.getByTestId("counts-Manage Tones").textContent).toBe("1 shown, 0 hidden");
   });
 
-  // Value: protects=a change in the credit balance is announced in a live region that stays mounted, also when it reaches zero and the card goes away;
-  // fails_when=the status lives inside the credits card, so it is removed at zero, or the opening balance is announced;
+  // Value: protects=a change in the credit balance is announced in a live region that stays mounted, also when it reaches zero;
+  // fails_when=a balance change is missed or the opening balance is announced;
   // why_new=PR review; seam=none; no_claim=how a screen reader speaks it
   it("announces a change in the credit balance, also when it reaches zero", () => {
     let credits = 3;

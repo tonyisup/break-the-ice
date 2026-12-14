@@ -2,9 +2,18 @@
 
 import Stripe from "stripe";
 import { v } from "convex/values";
-import { internalAction } from "../_generated/server";
+import { internalAction, type ActionCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
-import { paymentIntentOf, sessionFields } from "../lib/stripe";
+import { paymentIntentOf, sessionFields, stripeClient } from "../lib/stripe";
+import { PACK_OFFER } from "../lib/packOffer";
+
+// A refund or dispute may beat checkout. Only create a pending purchase if the intent
+// carries the pack marker set by startCheckout. Let lookup failures reach the retry path.
+async function isPackPayment(ctx: ActionCtx, paymentIntentId: string): Promise<boolean> {
+  if (await ctx.runQuery(internal.internal.credits.hasPurchase, { paymentIntentId })) return true;
+  const intent = await stripeClient().paymentIntents.retrieve(paymentIntentId);
+  return intent.metadata.packId === PACK_OFFER.id;
+}
 
 /**
  * Checks a Stripe webhook's signature against STRIPE_WEBHOOK_SECRET and applies the event
@@ -41,7 +50,7 @@ export const handle = internalAction({
         case "charge.refunded": {
           const charge = event.data.object;
           const paymentIntentId = paymentIntentOf(charge);
-          if (!paymentIntentId) break;
+          if (!paymentIntentId || !(await isPackPayment(ctx, paymentIntentId))) break;
           await ctx.runMutation(internal.internal.credits.applyChargeRefunded, {
             eventId: event.id,
             paymentIntentId,
@@ -54,7 +63,7 @@ export const handle = internalAction({
         case "charge.dispute.closed": {
           const dispute = event.data.object;
           const paymentIntentId = paymentIntentOf(dispute);
-          if (!paymentIntentId) break;
+          if (!paymentIntentId || !(await isPackPayment(ctx, paymentIntentId))) break;
           await ctx.runMutation(internal.internal.credits.applyDispute, {
             eventId: event.id,
             paymentIntentId,

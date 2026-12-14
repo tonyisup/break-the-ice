@@ -81,6 +81,21 @@ it.each([
   expect(screen.queryByText(/weren't added automatically/)).toBeNull();
 });
 
+it.each([0, 25])("shows the balance without assuming how many credits a refund removed (pack credits %s)", (credits) => {
+  purchase = { status: "refunded", credits };
+  currentUser = { aiCredits: 3 };
+  renderAt("/credits?session_id=cs_test_1");
+  expect(screen.getByText("You have 3 credits.")).toBeInTheDocument();
+  expect(screen.queryByText(/taken back/)).toBeNull();
+});
+
+it("describes a lost dispute as a reversal instead of a temporary hold", () => {
+  purchase = { status: "disputed", credits: 25, disputeStatus: "lost" };
+  renderAt("/credits?session_id=cs_test_1");
+  expect(screen.getByRole("heading", { name: "The payment was reversed" })).toBeInTheDocument();
+  expect(screen.queryByText(/on hold|paused/i)).toBeNull();
+});
+
 it("asks a signed-out visitor to sign in, and checks nothing", async () => {
   isSignedIn = false;
   renderAt("/credits?session_id=cs_test_1");

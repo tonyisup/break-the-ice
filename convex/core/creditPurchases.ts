@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { query } from "../_generated/server";
-import { creditPurchaseStatus } from "../lib/credits";
+import { creditPurchaseStatus, disputeOutcomeValidator } from "../lib/credits";
 import { findCanonicalUser } from "../lib/users";
 
 /**
@@ -10,7 +10,11 @@ import { findCanonicalUser } from "../lib/users";
  */
 export const getMine = query({
   args: { sessionId: v.string() },
-  returns: v.union(v.null(), v.object({ status: creditPurchaseStatus, credits: v.number() })),
+  returns: v.union(v.null(), v.object({
+    status: creditPurchaseStatus,
+    credits: v.number(),
+    disputeStatus: v.optional(disputeOutcomeValidator),
+  })),
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return null;
@@ -25,6 +29,6 @@ export const getMine = query({
       .withIndex("by_stripeSessionId", (q) => q.eq("stripeSessionId", args.sessionId))
       .unique();
     if (!purchase || purchase.userId !== user._id) return null;
-    return { status: purchase.status, credits: purchase.credits };
+    return { status: purchase.status, credits: purchase.credits, disputeStatus: purchase.disputeStatus };
   },
 });

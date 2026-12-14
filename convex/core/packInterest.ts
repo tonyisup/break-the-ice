@@ -3,14 +3,7 @@ import { mutation, query } from "../_generated/server";
 import { PACK_OFFER } from "../lib/packOffer";
 import { findCanonicalUser } from "../lib/users";
 import { getUserOrCreate } from "./users";
-
-/**
- * Nothing is on sale yet. This measures whether people who run out of AI generations would
- * pay for more: PACK_OFFER is shown where the allowance ends, and seeing it, asking for it and
- * asking to be told when it is on sale are recorded here instead of starting a checkout. Kept
- * in the database, not in analytics, so a person who declined analytics cookies still counts.
- */
-const surface = v.union(v.literal("feed"), v.literal("remix"));
+import { packSurface, type PackSurface } from "../lib/credits";
 
 /** What the caller has already done with the offer, so it opens where they left it. */
 export const getMine = query({
@@ -50,7 +43,7 @@ export const getMine = query({
 export const record = mutation({
   args: {
     offer: v.string(),
-    surface,
+    surface: packSurface,
     step: v.union(v.literal("shown"), v.literal("asked"), v.literal("notify")),
   },
   returns: v.null(),
@@ -76,7 +69,7 @@ export const record = mutation({
       });
       return null;
     }
-    const patch: { clickedAt?: number; clickedSurface?: "feed" | "remix"; notifyRequestedAt?: number } = {};
+    const patch: { clickedAt?: number; clickedSurface?: PackSurface; notifyRequestedAt?: number } = {};
     if (asked && row.clickedAt === undefined) {
       patch.clickedAt = now;
       patch.clickedSurface = args.surface;

@@ -17,7 +17,7 @@ import { generationProgressStage } from "./lib/generationProgress";
 import { rateLimitTables } from "convex-helpers/server/rateLimit";
 import { occasionCopyFields, occasionStatus } from "./lib/occasions";
 import { spendClassValidator } from "./lib/aiSpend";
-import { creditLedgerReason, creditPurchaseStatus, disputeOutcomeValidator } from "./lib/credits";
+import { creditLedgerReason, creditPurchaseStatus, disputeOutcomeValidator, packSurface } from "./lib/credits";
 
 const questionSource = v.union(
   v.literal("ai"),
@@ -452,17 +452,17 @@ export default defineSchema({
     type: v.string(),
     handledAt: v.number(),
   }).index("by_eventId", ["eventId"]),
-  // Who was shown, and who asked for, a paid pack of AI generations before one is on sale
+  // Who saw a credit pack and who clicked through
   // (core/packInterest.ts). One row per person and offer.
   packInterest: defineTable({
     userId: v.id("users"),
     offer: v.string(),
-    // Where they first saw the offer: the feed's limit card or the Remix panel.
-    surface: v.union(v.literal("feed"), v.literal("remix")),
+    // Where they first saw the offer.
+    surface: packSurface,
     shownAt: v.number(),
     // Set when they pressed the button, with where they were.
     clickedAt: v.optional(v.number()),
-    clickedSurface: v.optional(v.union(v.literal("feed"), v.literal("remix"))),
+    clickedSurface: v.optional(packSurface),
     // Set when they also asked to be told once packs are on sale.
     notifyRequestedAt: v.optional(v.number()),
   })

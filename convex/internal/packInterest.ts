@@ -21,9 +21,11 @@ export const summary = internalQuery({
     shown: v.number(),
     shownOnFeed: v.number(),
     shownInRemix: v.number(),
+    shownInSettings: v.number(),
     asked: v.number(),
     askedOnFeed: v.number(),
     askedInRemix: v.number(),
+    askedInSettings: v.number(),
     wantNotice: v.number(),
   }),
   handler: async (ctx) => {
@@ -52,9 +54,11 @@ export const summary = internalQuery({
       shown: rows.length,
       shownOnFeed: rows.filter((row) => row.surface === "feed").length,
       shownInRemix: rows.filter((row) => row.surface === "remix").length,
+      shownInSettings: rows.filter((row) => row.surface === "settings").length,
       asked: asked.length,
       askedOnFeed: asked.filter((row) => row.clickedSurface === "feed").length,
       askedInRemix: asked.filter((row) => row.clickedSurface === "remix").length,
+      askedInSettings: asked.filter((row) => row.clickedSurface === "settings").length,
       wantNotice: rows.filter((row) => row.notifyRequestedAt !== undefined).length,
     };
   },

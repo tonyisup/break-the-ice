@@ -6,6 +6,9 @@ import { PACK_OFFER } from "./packOffer";
 // never expire, and sit as one balance on the person's userAiUsage row (lib/aiUsage.ts). Every
 // change to a balance is written to creditLedger.
 
+export const packSurface = v.union(v.literal("feed"), v.literal("remix"), v.literal("settings"));
+export type PackSurface = typeof packSurface.type;
+
 /** Why a balance changed. */
 export const creditLedgerReason = v.union(
   v.literal("purchase"),

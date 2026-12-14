@@ -47,7 +47,7 @@ export default function CreditsPage() {
   }, [confirmCheckout, isSignedIn, sessionId, settled]);
 
   const credits = currentUser?.aiCredits ?? 0;
-  const balance = `You have ${credits} ${credits === 1 ? "credit" : "credits"}.`;
+  const balance = currentUser ? `You have ${credits} ${credits === 1 ? "credit" : "credits"}.` : "";
 
   let icon = <Loader2 className="size-8 animate-spin" aria-hidden="true" />;
   let eyebrow = "Payment";
@@ -71,7 +71,12 @@ export default function CreditsPage() {
     icon = <CheckCircle2 className="size-8" aria-hidden="true" />;
     eyebrow = "Refunded";
     title = "This purchase was refunded";
-    body = `Its credits were taken back. ${balance}`;
+    body = balance;
+  } else if (purchase?.status === "disputed" && purchase.disputeStatus === "lost") {
+    icon = <CheckCircle2 className="size-8" aria-hidden="true" />;
+    eyebrow = "Dispute closed";
+    title = "The payment was reversed";
+    body = `Any unused credits from this purchase are no longer available. ${balance}`;
   } else if (purchase?.status === "disputed") {
     icon = <Clock className="size-8" aria-hidden="true" />;
     eyebrow = "On hold";
