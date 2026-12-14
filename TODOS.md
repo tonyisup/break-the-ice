@@ -633,18 +633,6 @@ Smaller still: have `select.mjs` say "4 or above" from its constant where it wri
 **Priority:** P2
 **Depends on:** None
 
-### Find the author the same way in all personal question mutations
-
-**What:** Switch `deletePersonalQuestion` and `updatePersonalQuestion` to `findCanonicalUser`, like `addPersonalQuestion`.
-
-**Why:** They look the author up by email with `.unique()`, which throws for people with duplicate user records and doesn't normalize the email. For them, a question they just created can't be updated or deleted, so Discard and the drawer's cleanup of a cancelled remix fail.
-
-**Context:** `convex/core/questions.ts`; `findCanonicalUser` in `convex/lib/users.ts`. Add tests with duplicate user records that share an email. Deferred during the v0.4.4.0 review.
-
-**Effort:** S
-**Priority:** P2
-**Depends on:** The author-edit review guards branch, which also changes `updatePersonalQuestion`
-
 ### Keep the previous remix's settings when keeping it
 
 **What:** When "Keep Previous Remix" restores the earlier remix, also restore the style, tone and tags it was written with, and keep that remix visible (dimmed) while Remix Again runs instead of hiding it behind the spinner.
@@ -724,6 +712,12 @@ Smaller still: have `select.mjs` say "4 or above" from its constant where it wri
 **Depends on:** None
 
 ## Completed
+
+### Find the author the same way in all personal question mutations
+
+**Completed:** v0.14.3.0 (2026-12-14)
+
+All personal question reads and writes now use the account linked to the signed-in session. Regression tests cover missing, duplicate and reused email addresses.
 
 ### Say the right thing on /credits for a lost dispute or a refund that took nothing back
 

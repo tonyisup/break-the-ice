@@ -2,6 +2,17 @@
 
 All notable changes to Break the Ice are recorded here.
 
+## [0.14.3.0] - 2026-12-14
+
+### Fixed
+- Private questions stay with the account that wrote them, even if another account uses the same email address. Editors can no longer see private drafts through old review links.
+- Public questions show the reviewed wording and omit the author's original draft and account ID.
+- Closing the question form clears the draft and resets the option to submit it for review. If a duplicate or hourly limit prevents a remix from saving, you can still edit it and retry without spending another credit.
+
+### Changed
+- Each account can create up to 30 personal questions and submit up to 10 for review per hour. The app checks for repeats among your last 100 questions.
+- The app checks public submissions for common contact details, links and abusive wording before human review.
+
 ## [0.14.2.0] - 2026-12-11
 
 ### Added
