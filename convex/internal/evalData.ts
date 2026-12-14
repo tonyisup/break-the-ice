@@ -1,9 +1,9 @@
 import { ConvexError, v } from "convex/values";
-import type { Doc } from "../_generated/dataModel";
-import { internalQuery } from "../_generated/server";
-import { assertEvalsEnabled, evalDefinitionsResult } from "../lib/evalChecks";
-import { isQuestionPublic } from "../lib/questionAccess";
-import { taxonomyDefinitions } from "../lib/taxonomyDefinitions";
+import type { Doc } from "../_generated/dataModel.js";
+import { internalQuery } from "../_generated/server.js";
+import { assertEvalsEnabled, evalDefinitionsResult } from "../lib/evalChecks.js";
+import { isQuestionPublic } from "../lib/questionAccess.js";
+import { taxonomyDefinitions } from "../lib/taxonomyDefinitions.js";
 
 /** Questions read per page when measuring the library, to stay well within a query's limits. */
 const LIBRARY_PAGE_SIZE = 500;

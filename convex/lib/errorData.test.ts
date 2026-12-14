@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ConvexError } from "convex/values";
-import { convexErrorData } from "./errorData";
+import { convexErrorData } from "./errorData.js";
 
 const refusal = { code: "QUESTION_TEXT_REQUIRED", message: "Please enter a question." };
 

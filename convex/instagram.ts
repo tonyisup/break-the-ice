@@ -1,5 +1,5 @@
-import { internalMutation, internalAction } from "./_generated/server";
-import { internal } from "./_generated/api";
+import { internalMutation, internalAction } from "./_generated/server.js";
+import { internal } from "./_generated/api.js";
 import { v } from "convex/values";
 
 const DEFAULT_GRADIENTS = [

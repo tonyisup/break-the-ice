@@ -1,16 +1,16 @@
 import { ConvexError, v } from "convex/values";
-import { mutation, query, action, internalMutation, MutationCtx } from "../_generated/server";
-import { Doc, Id } from "../_generated/dataModel";
-import { ensureAdmin } from "../auth";
-import { internal } from "../_generated/api";
+import { mutation, query, action, internalMutation, MutationCtx } from "../_generated/server.js";
+import type { Doc, Id } from "../_generated/dataModel.js";
+import { ensureAdmin } from "../auth.js";
+import { internal } from "../_generated/api.js";
 
-import { fingerprintText } from "../lib/promptArchitecture";
-import { isPrivateUserQuestion, isQuestionPublic, isRetiredQuestion, isUnlistedAiQuestion } from "../lib/questionAccess";
-import { resolveTaxonomySlug } from "../lib/taxonomyLookup";
-import { PENDING_QUEUE_LIMIT } from "../constants";
-import { recordReview, reviewReason, shownWording, syncReviewedEmbedding } from "../lib/questionReview";
-import { removeQuestionReferences } from "../lib/questionReferences";
-import { NO_VERDICT, sameJudgedSubject } from "../lib/qualityCheck";
+import { fingerprintText } from "../lib/promptArchitecture.js";
+import { isPrivateUserQuestion, isQuestionPublic, isRetiredQuestion, isUnlistedAiQuestion } from "../lib/questionAccess.js";
+import { resolveTaxonomySlug } from "../lib/taxonomyLookup.js";
+import { PENDING_QUEUE_LIMIT } from "../constants.js";
+import { recordReview, reviewReason, shownWording, syncReviewedEmbedding } from "../lib/questionReview.js";
+import { removeQuestionReferences } from "../lib/questionReferences.js";
+import { NO_VERDICT, sameJudgedSubject } from "../lib/qualityCheck.js";
 
 const FIX_EXISTING_QUESTIONS_BATCH_SIZE = 100;
 

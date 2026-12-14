@@ -1,12 +1,12 @@
 import { v } from "convex/values";
-import { action, mutation, query } from "../_generated/server";
-import { ensureAdmin } from "../auth";
-import { internal } from "../_generated/api";
-import { Doc } from "../_generated/dataModel";
+import { action, mutation, query } from "../_generated/server.js";
+import { ensureAdmin } from "../auth.js";
+import { internal } from "../_generated/api.js";
+import type { Doc } from "../_generated/dataModel.js";
 import {
 	assertSubscribeAllowed,
 	assertValidNewsletterSendHour,
-} from "../lib/newsletterSending";
+} from "../lib/newsletterSending.js";
 
 const DELIVERY_HISTORY_LIMIT = 14;
 

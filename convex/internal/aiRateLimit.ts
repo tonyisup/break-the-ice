@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { internalMutation } from "../_generated/server";
+import { internalMutation } from "../_generated/server.js";
 import {
   checkDayLimit,
   checkRateLimit,
@@ -8,7 +8,7 @@ import {
   rateLimit,
   resetDayLimit,
   takeDayLimit,
-} from "../lib/aiRateLimit";
+} from "../lib/aiRateLimit.js";
 
 export const consumeAiRateLimit = internalMutation({
   args: {

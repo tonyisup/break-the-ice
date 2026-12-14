@@ -4,7 +4,7 @@ import {
   ERROR_MESSAGES,
   MAX_QUESTION_TAG_LENGTH,
   MAX_QUESTION_TAGS,
-} from "../constants";
+} from "../constants.js";
 
 /**
  * The tags of a question someone wrote, checked before they are saved: trimmed and lowercased

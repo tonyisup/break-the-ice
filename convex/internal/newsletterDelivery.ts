@@ -1,6 +1,6 @@
 import { v } from "convex/values";
-import { internalMutation, internalQuery } from "../_generated/server";
-import { canEmailNewsletterTo } from "../lib/newsletterSending";
+import { internalMutation, internalQuery } from "../_generated/server.js";
+import { canEmailNewsletterTo } from "../lib/newsletterSending.js";
 
 export const MAX_DELIVERY_ATTEMPTS = 3;
 export const PROCESSING_STALE_MS = 15 * 60 * 1000;

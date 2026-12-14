@@ -1,5 +1,5 @@
-import { Doc, Id } from "../_generated/dataModel";
-import { MutationCtx, QueryCtx } from "../_generated/server";
+import type { Doc, Id } from "../_generated/dataModel.js";
+import { MutationCtx, QueryCtx } from "../_generated/server.js";
 
 type RetirementFields = Pick<Doc<"questions">, "status" | "prunedAt">;
 

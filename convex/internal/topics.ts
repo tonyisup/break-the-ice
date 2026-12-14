@@ -1,8 +1,8 @@
 import { v } from "convex/values";
-import { internalMutation, internalQuery } from "../_generated/server";
-import { Doc } from "../_generated/dataModel";
-import { defaultQualityRubric } from "../lib/taxonomy";
-import { getActiveTakeoverTopicsHelper } from "../lib/takeover";
+import { internalMutation, internalQuery } from "../_generated/server.js";
+import type { Doc } from "../_generated/dataModel.js";
+import { defaultQualityRubric } from "../lib/taxonomy.js";
+import { getActiveTakeoverTopicsHelper } from "../lib/takeover.js";
 
 const TOPIC_SCAN_LIMIT = 200;
 

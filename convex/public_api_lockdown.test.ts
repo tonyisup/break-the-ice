@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
-import * as ai from "./core/ai";
-import * as questions from "./core/questions";
-import * as tags from "./core/tags";
-import * as instagram from "./instagram";
+import * as ai from "./core/ai.js";
+import * as questions from "./core/questions.js";
+import * as tags from "./core/tags.js";
+import * as instagram from "./instagram.js";
 
 // These ran with no auth check (or wrote shared data), so the client must not be able to call them.
 describe("locked-down functions stay off the public API", () => {

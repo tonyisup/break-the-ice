@@ -1,12 +1,12 @@
 import { v } from "convex/values";
-import { internalMutation, internalQuery, MutationCtx, QueryCtx } from "../_generated/server";
+import { internalMutation, internalQuery, MutationCtx, QueryCtx } from "../_generated/server.js";
 import {
   PAID_SPEND_ALERT_USD,
   isWithinBudget,
   spendClassValidator,
   type DailySpend,
   type SpendClass,
-} from "../lib/aiSpend";
+} from "../lib/aiSpend.js";
 
 async function spentOn(ctx: QueryCtx, day: string): Promise<DailySpend> {
   const rows = await ctx.db

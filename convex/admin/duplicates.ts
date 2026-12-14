@@ -1,6 +1,6 @@
 import { v } from "convex/values";
-import { mutation, query } from "../_generated/server";
-import { ensureAdmin } from "../auth";
+import { mutation, query } from "../_generated/server.js";
+import { ensureAdmin } from "../auth.js";
 
 // Helper function to cleanup old progress records (shared logic)
 async function cleanupOldProgressRecordsHelper(ctx: any): Promise<void> {

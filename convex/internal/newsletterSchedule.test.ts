@@ -1,9 +1,9 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
-import schema from "../schema";
-import { convexFunctionModules } from "../../vitestConvexModules";
+import { api, internal } from "../_generated/api.js";
+import type { Id } from "../_generated/dataModel.js";
+import schema from "../schema.js";
+import { convexFunctionModules } from "../../vitestConvexModules.js";
 
 const admin = { metadata: { isAdmin: "true" } };
 const TEN_AM_PACIFIC = "2026-11-24T18:00:00Z";

@@ -2,10 +2,10 @@
 import { convexTest } from "convex-test";
 import OpenAI from "openai";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { openRouterClient } from "./lib/generationRunner";
-import schema from "./schema";
+import { api } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import { openRouterClient } from "./lib/generationRunner.js";
+import schema from "./schema.js";
 
 const adminIdentity = { metadata: { isAdmin: "true" } };
 

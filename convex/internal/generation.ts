@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
-import { api, internal } from "../_generated/api";
-import { internalMutation, internalQuery, QueryCtx } from "../_generated/server";
-import { Doc, Id } from "../_generated/dataModel";
+import { api, internal } from "../_generated/api.js";
+import { internalMutation, internalQuery, QueryCtx } from "../_generated/server.js";
+import type { Doc, Id } from "../_generated/dataModel.js";
 import {
   BRIEF_KEPT_EXAMPLES,
   BRIEF_OTHER_STYLE_EXAMPLES,
@@ -11,16 +11,16 @@ import {
   seededRandom,
   shuffled,
   type BriefExamples,
-} from "../lib/brief";
+} from "../lib/brief.js";
 import {
   clampBatchSize,
   fingerprintText,
   normalizeQuestion,
   validateGeneratedQuestion,
-} from "../lib/promptArchitecture";
-import { qualityCheckMode } from "../lib/qualityCheck";
-import { isQuestionPublic, isUserWrittenQuestion } from "../lib/questionAccess";
-import { byLatestVersion, latestActiveVersion } from "../lib/taxonomy";
+} from "../lib/promptArchitecture.js";
+import { qualityCheckMode } from "../lib/qualityCheck.js";
+import { isQuestionPublic, isUserWrittenQuestion } from "../lib/questionAccess.js";
+import { byLatestVersion, latestActiveVersion } from "../lib/taxonomy.js";
 
 async function getLatestActiveBySlug(
   ctx: QueryCtx,

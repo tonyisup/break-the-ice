@@ -1,7 +1,7 @@
 import { v } from "convex/values";
-import { internalMutation, type MutationCtx } from "../_generated/server";
-import type { Doc } from "../_generated/dataModel";
-import { changeCredits } from "../lib/aiUsage";
+import { internalMutation, type MutationCtx } from "../_generated/server.js";
+import type { Doc } from "../_generated/dataModel.js";
+import { changeCredits } from "../lib/aiUsage.js";
 import {
   PACK_CURRENCY,
   PACK_PRICE_CENTS,
@@ -10,8 +10,8 @@ import {
   type DisputeOutcome,
   type CreditLedgerReason,
   type CreditPurchaseStatus,
-} from "../lib/credits";
-import { PACK_OFFER } from "../lib/packOffer";
+} from "../lib/credits.js";
+import { PACK_OFFER } from "../lib/packOffer.js";
 
 // Applies Stripe payments, refunds and disputes to credit balances. Both the webhook
 // (http.ts) and the check the /credits page makes on return (core/credits.ts) come through

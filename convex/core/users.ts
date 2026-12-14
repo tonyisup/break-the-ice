@@ -1,9 +1,9 @@
-import { getAiPlanLimit } from "../lib/aiPlanLimits";
-import { MutationCtx, mutation, query } from "../_generated/server";
+import { getAiPlanLimit } from "../lib/aiPlanLimits.js";
+import { MutationCtx, mutation, query } from "../_generated/server.js";
 import { v } from "convex/values";
-import { getAiUsage } from "../lib/aiUsage";
-import { ignoredWorkspaceArg } from "../lib/ignoredWorkspaceArg";
-import { findCanonicalUser, getOrCreateCanonicalUser } from "../lib/users";
+import { getAiUsage } from "../lib/aiUsage.js";
+import { ignoredWorkspaceArg } from "../lib/ignoredWorkspaceArg.js";
+import { findCanonicalUser, getOrCreateCanonicalUser } from "../lib/users.js";
 
 // Helper to ensure user exists
 export async function getUserOrCreate(ctx: MutationCtx) {

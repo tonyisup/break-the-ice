@@ -1,8 +1,8 @@
 import { v } from "convex/values";
-import { query, QueryCtx } from "../_generated/server";
-import { Doc } from "../_generated/dataModel";
-import { defaultQualityRubric, defaultToneAxesValue, latestActiveVersion } from "../lib/taxonomy";
-import { ignoredWorkspaceArg } from "../lib/ignoredWorkspaceArg";
+import { query, QueryCtx } from "../_generated/server.js";
+import type { Doc } from "../_generated/dataModel.js";
+import { defaultQualityRubric, defaultToneAxesValue, latestActiveVersion } from "../lib/taxonomy.js";
+import { ignoredWorkspaceArg } from "../lib/ignoredWorkspaceArg.js";
 
 export const DEFAULT_TONE_COLOR = "#6B7280";
 export const DEFAULT_TONE_ICON = "MessageCircle";

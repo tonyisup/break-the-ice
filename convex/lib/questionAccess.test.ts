@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Doc, Id } from "../_generated/dataModel";
-import { isPrivateUserQuestion, isQuestionPublic, isRetiredQuestion, normalizedRetirement } from "./questionAccess";
+import type { Doc, Id } from "../_generated/dataModel.js";
+import { isPrivateUserQuestion, isQuestionPublic, isRetiredQuestion, normalizedRetirement } from "./questionAccess.js";
 
 const question = (fields: Partial<Doc<"questions">>) => ({ status: "public", ...fields }) as Doc<"questions">;
 const kept = "kept" as Id<"questions">;

@@ -1,10 +1,10 @@
 import { ConvexError, type Value } from "convex/values";
-import { internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
-import type { ActionCtx } from "../_generated/server";
-import { ERROR_CODES, ERROR_MESSAGES } from "../constants";
-import { completionUsage, dailyCaps, spendDay, type SpendClass } from "./aiSpend";
-import { convexErrorData } from "./errorData";
+import { internal } from "../_generated/api.js";
+import type { Id } from "../_generated/dataModel.js";
+import type { ActionCtx } from "../_generated/server.js";
+import { ERROR_CODES, ERROR_MESSAGES } from "../constants.js";
+import { completionUsage, dailyCaps, spendDay, type SpendClass } from "./aiSpend.js";
+import { convexErrorData } from "./errorData.js";
 
 export function budgetPaused(): ConvexError<{ code: string; message: string }> {
   return new ConvexError({ code: ERROR_CODES.AI_BUDGET_PAUSED, message: ERROR_MESSAGES.AI_BUDGET_PAUSED });

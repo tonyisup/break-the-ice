@@ -1,8 +1,8 @@
 import { convexTest } from "convex-test";
 import { Webhook } from "svix";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import schema from "./schema";
-import { convexFunctionModules } from "../vitestConvexModules";
+import schema from "./schema.js";
+import { convexFunctionModules } from "../vitestConvexModules.js";
 
 const webhookSecret = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw";
 const originalWebhookSecret = process.env.CLERK_WEBHOOK_SECRET;

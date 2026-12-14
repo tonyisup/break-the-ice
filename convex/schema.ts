@@ -9,15 +9,15 @@ import {
   styleVersionFields,
   toneVersionFields,
   topicVersionFields,
-} from "./lib/taxonomy";
+} from "./lib/taxonomy.js";
 
-import { editorialReason, reviewSnapshot } from "./lib/questionReviewValidators";
-import { qualityCheckSnapshot } from "./lib/qualityCheck";
-import { generationProgressStage } from "./lib/generationProgress";
+import { editorialReason, reviewSnapshot } from "./lib/questionReviewValidators.js";
+import { qualityCheckSnapshot } from "./lib/qualityCheck.js";
+import { generationProgressStage } from "./lib/generationProgress.js";
 import { rateLimitTables } from "convex-helpers/server/rateLimit";
-import { occasionCopyFields, occasionStatus } from "./lib/occasions";
-import { spendClassValidator } from "./lib/aiSpend";
-import { creditLedgerReason, creditPurchaseStatus, disputeOutcomeValidator } from "./lib/credits";
+import { occasionCopyFields, occasionStatus } from "./lib/occasions.js";
+import { spendClassValidator } from "./lib/aiSpend.js";
+import { creditLedgerReason, creditPurchaseStatus, disputeOutcomeValidator } from "./lib/credits.js";
 
 const questionSource = v.union(
   v.literal("ai"),

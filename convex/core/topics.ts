@@ -1,9 +1,9 @@
 import { v } from "convex/values";
-import { query, QueryCtx } from "../_generated/server";
-import { Doc } from "../_generated/dataModel";
-import { defaultQualityRubric, latestActiveVersion } from "../lib/taxonomy";
-import { getActiveTakeoverTopicsHelper } from "../lib/takeover";
-import { ignoredWorkspaceArg } from "../lib/ignoredWorkspaceArg";
+import { query, QueryCtx } from "../_generated/server.js";
+import type { Doc } from "../_generated/dataModel.js";
+import { defaultQualityRubric, latestActiveVersion } from "../lib/taxonomy.js";
+import { getActiveTakeoverTopicsHelper } from "../lib/takeover.js";
+import { ignoredWorkspaceArg } from "../lib/ignoredWorkspaceArg.js";
 
 const DEFAULT_TOPIC_LIMIT = 500;
 

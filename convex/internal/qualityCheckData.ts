@@ -1,9 +1,9 @@
 import { v } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
-import { internalMutation, internalQuery } from "../_generated/server";
-import { judgedSubject, qualityCheckMode, qualityCheckSubject, qualityVerdict, sameJudgedSubject, wouldPublish } from "../lib/qualityCheck";
-import { isRetiredQuestion, isUserWrittenQuestion } from "../lib/questionAccess";
-import { taxonomyDefinitions } from "../lib/taxonomyDefinitions";
+import type { Doc, Id } from "../_generated/dataModel.js";
+import { internalMutation, internalQuery } from "../_generated/server.js";
+import { judgedSubject, qualityCheckMode, qualityCheckSubject, qualityVerdict, sameJudgedSubject, wouldPublish } from "../lib/qualityCheck.js";
+import { isRetiredQuestion, isUserWrittenQuestion } from "../lib/questionAccess.js";
+import { taxonomyDefinitions } from "../lib/taxonomyDefinitions.js";
 
 /** Pending questions read per page of the backfill's scan, to stay well within a query's limits. */
 const HELD_PAGE_SIZE = 200;

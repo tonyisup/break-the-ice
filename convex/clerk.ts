@@ -1,7 +1,7 @@
 
 
-import { httpAction } from "./_generated/server";
-import { internal } from "./_generated/api";
+import { httpAction } from "./_generated/server.js";
+import { internal } from "./_generated/api.js";
 import { Webhook } from "svix";
 
 const normalizeBillingStatus = (subscription: any) => {

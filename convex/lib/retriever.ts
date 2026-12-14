@@ -1,15 +1,15 @@
 "use node";
 
-import { action, internalAction } from "../_generated/server";
+import { action, internalAction } from "../_generated/server.js";
 import { v } from "convex/values";
-import { api, internal } from "../_generated/api";
+import { api, internal } from "../_generated/api.js";
 import OpenAI from "openai";
-import { isPrivateUserQuestion } from "./questionAccess";
+import { isPrivateUserQuestion } from "./questionAccess.js";
 import {
   buildEmbeddingTextForStyle,
   buildEmbeddingTextForTone,
   buildEmbeddingTextForTopic,
-} from "./promptArchitecture";
+} from "./promptArchitecture.js";
 
 const OPEN_ROUTER_API_KEY = process.env.OPEN_ROUTER_API_KEY;
 if (!OPEN_ROUTER_API_KEY) {

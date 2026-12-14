@@ -5,24 +5,24 @@ import {
 	action,
 	ActionCtx,
 	MutationCtx,
-} from "../_generated/server";
-import { Doc, Id } from "../_generated/dataModel";
-import { api, internal } from "../_generated/api";
-import { ensureAdmin } from "../auth";
-import { calculateAverageEmbedding } from "../lib/embeddings";
-import { fingerprintText } from "../lib/promptArchitecture";
-import { findCanonicalUser } from "../lib/users";
-import { canReadQuestion, isQuestionPublic, isReadableByLink, isRetiredQuestion, withoutVerdict } from "../lib/questionAccess";
-import { resolveTaxonomySlug } from "../lib/taxonomyLookup";
-import { removeQuestionReferences } from "../lib/questionReferences";
-import { aiAllowanceOf, ensureAiRequestAllowed } from "../lib/aiRateLimit";
-import { wasAiCallBilled } from "../lib/aiSpendGuard";
-import { requireQuestionText } from "../lib/questionText";
-import { normalizeQuestionTags } from "../lib/questionTags";
-import { shownWording, syncReviewedEmbedding } from "../lib/questionReview";
-import { ignoredWorkspaceArg } from "../lib/ignoredWorkspaceArg";
+} from "../_generated/server.js";
+import type { Doc, Id } from "../_generated/dataModel.js";
+import { api, internal } from "../_generated/api.js";
+import { ensureAdmin } from "../auth.js";
+import { calculateAverageEmbedding } from "../lib/embeddings.js";
+import { fingerprintText } from "../lib/promptArchitecture.js";
+import { findCanonicalUser } from "../lib/users.js";
+import { canReadQuestion, isQuestionPublic, isReadableByLink, isRetiredQuestion, withoutVerdict } from "../lib/questionAccess.js";
+import { resolveTaxonomySlug } from "../lib/taxonomyLookup.js";
+import { removeQuestionReferences } from "../lib/questionReferences.js";
+import { aiAllowanceOf, ensureAiRequestAllowed } from "../lib/aiRateLimit.js";
+import { wasAiCallBilled } from "../lib/aiSpendGuard.js";
+import { requireQuestionText } from "../lib/questionText.js";
+import { normalizeQuestionTags } from "../lib/questionTags.js";
+import { shownWording, syncReviewedEmbedding } from "../lib/questionReview.js";
+import { ignoredWorkspaceArg } from "../lib/ignoredWorkspaceArg.js";
 import { ConvexError } from "convex/values";
-import { ERROR_CODES, ERROR_MESSAGES } from "../constants";
+import { ERROR_CODES, ERROR_MESSAGES } from "../constants.js";
 
 const MAX_REMIX_QUESTION_CHARS = 1_000;
 

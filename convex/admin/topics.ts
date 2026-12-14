@@ -6,11 +6,11 @@ import {
   query,
   type MutationCtx,
   type QueryCtx,
-} from "../_generated/server";
-import { ensureAdmin } from "../auth";
-import { Doc } from "../_generated/dataModel";
-import { defaultQualityRubric, editedLine, latestActiveVersion, latestVersion } from "../lib/taxonomy";
-import { internal } from "../_generated/api";
+} from "../_generated/server.js";
+import { ensureAdmin } from "../auth.js";
+import type { Doc } from "../_generated/dataModel.js";
+import { defaultQualityRubric, editedLine, latestActiveVersion, latestVersion } from "../lib/taxonomy.js";
+import { internal } from "../_generated/api.js";
 
 const QUESTION_TOPIC_REASSIGN_BATCH_SIZE = 100;
 

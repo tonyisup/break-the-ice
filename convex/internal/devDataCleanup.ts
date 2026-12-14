@@ -1,7 +1,7 @@
 import { v } from "convex/values";
-import { internalMutation } from "../_generated/server";
-import type { Doc } from "../_generated/dataModel";
-import { isLiveNewsletterDeployment, newsletterTestRecipients } from "../lib/newsletterSending";
+import { internalMutation } from "../_generated/server.js";
+import type { Doc } from "../_generated/dataModel.js";
+import { isLiveNewsletterDeployment, newsletterTestRecipients } from "../lib/newsletterSending.js";
 
 /*
  * Run after copying production data into dev.

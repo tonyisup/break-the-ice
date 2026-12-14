@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractFirstJsonValue, fingerprintText, normalizeQuestion, parseQuestionObjects } from "./promptArchitecture";
+import { extractFirstJsonValue, fingerprintText, normalizeQuestion, parseQuestionObjects } from "./promptArchitecture.js";
 
 describe("parseQuestionObjects", () => {
   it("parses clean JSON", () => {

@@ -2,9 +2,9 @@
 import { convexTest } from "convex-test";
 import { APIError } from "openai";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
-import { InterruptedStreamError, openRouterClient, streamChatCompletion } from "./lib/generationRunner";
-import schema from "./schema";
+import { api, internal } from "./_generated/api.js";
+import { InterruptedStreamError, openRouterClient, streamChatCompletion } from "./lib/generationRunner.js";
+import schema from "./schema.js";
 
 const ME = { subject: "me-clerk", tokenIdentifier: "test|me-clerk", email: "me@example.com" };
 const OTHER = { subject: "other-clerk", tokenIdentifier: "test|other-clerk", email: "other@example.com" };

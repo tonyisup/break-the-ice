@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { query, internalMutation } from "../_generated/server";
+import { query, internalMutation } from "../_generated/server.js";
 
 // Shared predefined tags configuration
 export const PREDEFINED_TAGS = [

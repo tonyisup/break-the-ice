@@ -1,11 +1,11 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
-import schema from "./schema";
-import { LIBRARY_RETIRE_MAX_KEPT, LIBRARY_RETIRE_MAX_REPORTED_IDS, LIBRARY_RETIRE_PAGE_SIZE } from "./internal/migrations";
-import { fingerprintText } from "./lib/promptArchitecture";
+import { api, internal } from "./_generated/api.js";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import schema from "./schema.js";
+import { LIBRARY_RETIRE_MAX_KEPT, LIBRARY_RETIRE_MAX_REPORTED_IDS, LIBRARY_RETIRE_PAGE_SIZE } from "./internal/migrations.js";
+import { fingerprintText } from "./lib/promptArchitecture.js";
 
 type TestConvex = ReturnType<typeof convexTest>;
 

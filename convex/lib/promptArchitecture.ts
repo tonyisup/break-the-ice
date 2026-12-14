@@ -1,4 +1,4 @@
-import { briefEntry } from "./brief";
+import { briefEntry } from "./brief.js";
 
 // The blueprint table is no longer read: the short brief (lib/brief.ts) replaced it. The slug
 // is kept for the migration that seeded it.

@@ -1,11 +1,11 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
-import schema from "./schema";
-import { ERROR_CODES, ERROR_MESSAGES } from "./constants";
-import { spendDay } from "./lib/aiSpend";
-import { convexErrorData } from "./lib/errorData";
+import { api, internal } from "./_generated/api.js";
+import schema from "./schema.js";
+import { ERROR_CODES, ERROR_MESSAGES } from "./constants.js";
+import { spendDay } from "./lib/aiSpend.js";
+import { convexErrorData } from "./lib/errorData.js";
 
 const ME = { subject: "me-clerk", tokenIdentifier: "test|me-clerk", email: "me@example.com" };
 const YOU = { subject: "you-clerk", tokenIdentifier: "test|you-clerk", email: "you@example.com" };

@@ -2,12 +2,12 @@
 import { convexTest } from "convex-test";
 import { getFunctionName } from "convex/server";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
-import schema from "./schema";
-import { ERROR_CODES, ERROR_MESSAGES } from "./constants";
-import { callReserveUsd, completionUsage, dailyCaps, FALLBACK_COST_PER_CALL_USD, MAX_PROMPT_CHARS, nextSpendDayStart, spendDay, worstCaseCallCostUsd } from "./lib/aiSpend";
-import { reserveAiSpend, settleAiCompletion } from "./lib/aiSpendGuard";
-import { convexErrorData } from "./lib/errorData";
+import { api, internal } from "./_generated/api.js";
+import schema from "./schema.js";
+import { ERROR_CODES, ERROR_MESSAGES } from "./constants.js";
+import { callReserveUsd, completionUsage, dailyCaps, FALLBACK_COST_PER_CALL_USD, MAX_PROMPT_CHARS, nextSpendDayStart, spendDay, worstCaseCallCostUsd } from "./lib/aiSpend.js";
+import { reserveAiSpend, settleAiCompletion } from "./lib/aiSpendGuard.js";
+import { convexErrorData } from "./lib/errorData.js";
 
 const OTHER = { subject: "other-clerk", tokenIdentifier: "test|other-clerk", email: "other@example.com" };
 const ENV_KEYS = ["AI_DAILY_BUDGET_USD", "AI_DAILY_HARD_CAP_USD"] as const;

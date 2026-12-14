@@ -1,7 +1,7 @@
 import { v } from "convex/values";
-import { internalAction } from "../_generated/server";
-import { api } from "../_generated/api";
-import { Doc } from "../_generated/dataModel";
+import { internalAction } from "../_generated/server.js";
+import { api } from "../_generated/api.js";
+import type { Doc } from "../_generated/dataModel.js";
 
 export const testDedupeLogic = internalAction({
 	args: {

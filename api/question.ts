@@ -1,6 +1,6 @@
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "../convex/_generated/api.js";
-import type { VercelRequest, VercelResponse } from "./_lib/vercel";
+import type { VercelRequest, VercelResponse } from "./_lib/vercel.js";
 import { JSDOM } from "jsdom";
 import fs from "fs";
 import path from "path";

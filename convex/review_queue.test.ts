@@ -1,11 +1,11 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
-import schema from "./schema";
-import { fingerprintText } from "./lib/promptArchitecture";
-import { MAX_REVIEW_BATCH } from "./constants";
-import type { Doc, Id } from "./_generated/dataModel";
+import { api } from "./_generated/api.js";
+import schema from "./schema.js";
+import { fingerprintText } from "./lib/promptArchitecture.js";
+import { MAX_REVIEW_BATCH } from "./constants.js";
+import type { Doc, Id } from "./_generated/dataModel.js";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {

@@ -4,9 +4,9 @@ import { convexTest } from "convex-test";
 import type { WithoutSystemFields } from "convex/server";
 import OpenAI from "openai";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { internal } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
-import schema from "./schema";
+import { internal } from "./_generated/api.js";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import schema from "./schema.js";
 import {
   BRIEF_KEPT_EXAMPLES,
   BRIEF_OTHER_STYLE_EXAMPLES,
@@ -17,12 +17,12 @@ import {
   buildBriefPrompts,
   seededRandom,
   shuffled,
-} from "./lib/brief";
-import { checkEvalCandidates } from "./lib/evalChecks";
-import { REMIX_PROMPT_LABEL, buildRemixPrompts, validateGeneratedQuestion } from "./lib/promptArchitecture";
-import { editorialReasonLabels } from "./lib/questionReviewValidators";
-import { byLatestVersion, latestActiveVersion } from "./lib/taxonomy";
-import { taxonomyDefinitions } from "./lib/taxonomyDefinitions";
+} from "./lib/brief.js";
+import { checkEvalCandidates } from "./lib/evalChecks.js";
+import { REMIX_PROMPT_LABEL, buildRemixPrompts, validateGeneratedQuestion } from "./lib/promptArchitecture.js";
+import { editorialReasonLabels } from "./lib/questionReviewValidators.js";
+import { byLatestVersion, latestActiveVersion } from "./lib/taxonomy.js";
+import { taxonomyDefinitions } from "./lib/taxonomyDefinitions.js";
 
 const STYLE = { name: "Reflective", brief: "Looks back on something small." };
 const TONE = { name: "Warm", brief: "Kind and unhurried." };

@@ -1,9 +1,9 @@
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
-import schema from "../schema";
-import { convexFunctionModules } from "../../vitestConvexModules";
+import { internal } from "../_generated/api.js";
+import type { Id } from "../_generated/dataModel.js";
+import schema from "../schema.js";
+import { convexFunctionModules } from "../../vitestConvexModules.js";
 
 const counters = { averageViewDuration: 0, totalLikes: 0, totalShows: 0 };
 

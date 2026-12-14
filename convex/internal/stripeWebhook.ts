@@ -2,9 +2,9 @@
 
 import Stripe from "stripe";
 import { v } from "convex/values";
-import { internalAction } from "../_generated/server";
-import { internal } from "../_generated/api";
-import { paymentIntentOf, sessionFields } from "../lib/stripe";
+import { internalAction } from "../_generated/server.js";
+import { internal } from "../_generated/api.js";
+import { paymentIntentOf, sessionFields } from "../lib/stripe.js";
 
 /**
  * Checks a Stripe webhook's signature against STRIPE_WEBHOOK_SECRET and applies the event

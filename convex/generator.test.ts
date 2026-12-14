@@ -1,11 +1,11 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import schema from "./schema";
-import { openRouterClient } from "./lib/generationRunner";
-import { GENERATOR_CALL_TIMEOUT_MS, GENERATOR_MAX_RUNNING, experimentName } from "./admin/generator";
+import { api, internal } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import schema from "./schema.js";
+import { openRouterClient } from "./lib/generationRunner.js";
+import { GENERATOR_CALL_TIMEOUT_MS, GENERATOR_MAX_RUNNING, experimentName } from "./admin/generator.js";
 
 const ADMIN = { subject: "admin", tokenIdentifier: "test|admin", metadata: { isAdmin: "true" } };
 const READER = { subject: "reader", tokenIdentifier: "test|reader" };

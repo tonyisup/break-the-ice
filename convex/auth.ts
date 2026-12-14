@@ -1,4 +1,4 @@
-import { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
+import { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server.js";
 
 /**
  * Helper function to ensure the current user is an admin.

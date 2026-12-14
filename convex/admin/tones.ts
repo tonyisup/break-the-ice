@@ -6,12 +6,12 @@ import {
   query,
   type MutationCtx,
   type QueryCtx,
-} from "../_generated/server";
-import { ensureAdmin } from "../auth";
-import { internal } from "../_generated/api";
-import { Doc } from "../_generated/dataModel";
-import { defaultQualityRubric, defaultToneAxesValue, editedLine, latestVersion } from "../lib/taxonomy";
-import { DEFAULT_TONE_COLOR, DEFAULT_TONE_ICON } from "../core/tones";
+} from "../_generated/server.js";
+import { ensureAdmin } from "../auth.js";
+import { internal } from "../_generated/api.js";
+import type { Doc } from "../_generated/dataModel.js";
+import { defaultQualityRubric, defaultToneAxesValue, editedLine, latestVersion } from "../lib/taxonomy.js";
+import { DEFAULT_TONE_COLOR, DEFAULT_TONE_ICON } from "../core/tones.js";
 
 const USER_TONE_REASSIGN_BATCH_SIZE = 200;
 const QUESTION_TONE_REASSIGN_BATCH_SIZE = 100;

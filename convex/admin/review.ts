@@ -1,14 +1,14 @@
 import { v } from "convex/values";
-import { mutation } from "../_generated/server";
-import type { Doc } from "../_generated/dataModel";
-import { internal } from "../_generated/api";
-import { ensureAdmin } from "../auth";
-import { fingerprintText } from "../lib/promptArchitecture";
-import { isPrivateUserQuestion, isQuestionPublic } from "../lib/questionAccess";
-import { recordReview, reviewReason, shownWording, syncReviewedEmbedding } from "../lib/questionReview";
-import { editorialReason, editorialReasonLabels } from "../lib/questionReviewValidators";
-import { NO_VERDICT, sameJudgedSubject } from "../lib/qualityCheck";
-import { MAX_REVIEW_BATCH } from "../constants";
+import { mutation } from "../_generated/server.js";
+import type { Doc } from "../_generated/dataModel.js";
+import { internal } from "../_generated/api.js";
+import { ensureAdmin } from "../auth.js";
+import { fingerprintText } from "../lib/promptArchitecture.js";
+import { isPrivateUserQuestion, isQuestionPublic } from "../lib/questionAccess.js";
+import { recordReview, reviewReason, shownWording, syncReviewedEmbedding } from "../lib/questionReview.js";
+import { editorialReason, editorialReasonLabels } from "../lib/questionReviewValidators.js";
+import { NO_VERDICT, sameJudgedSubject } from "../lib/qualityCheck.js";
+import { MAX_REVIEW_BATCH } from "../constants.js";
 
 /**
  * Approve or reject pending questions from the review queue, as one undoable review.

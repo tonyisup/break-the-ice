@@ -1,16 +1,16 @@
 "use node";
 
 import { v } from "convex/values";
-import { internalAction, ActionCtx } from "../_generated/server";
-import { api, internal } from "../_generated/api";
-import { Doc, Id } from "../_generated/dataModel";
-import { createPopulateMissingEmbeddingsEmail, createPopulateMissingStyleEmbeddingsEmail, createPopulateMissingToneEmbeddingsEmail } from "../lib/emails";
-import { runPersistedQuestionGeneration, runRemixQuestion } from "../lib/generationRunner";
-import { createProgressReporter } from "../lib/generationProgressReporter";
-import type { SpendClass } from "../lib/aiSpend";
-import type { AiUseSource } from "../lib/aiUsage";
-import { keptAiReservation, wasAiCallBilled } from "../lib/aiSpendGuard";
-import { normalizeSelectionSeed } from "../lib/random";
+import { internalAction, ActionCtx } from "../_generated/server.js";
+import { api, internal } from "../_generated/api.js";
+import type { Doc, Id } from "../_generated/dataModel.js";
+import { createPopulateMissingEmbeddingsEmail, createPopulateMissingStyleEmbeddingsEmail, createPopulateMissingToneEmbeddingsEmail } from "../lib/emails.js";
+import { runPersistedQuestionGeneration, runRemixQuestion } from "../lib/generationRunner.js";
+import { createProgressReporter } from "../lib/generationProgressReporter.js";
+import type { SpendClass } from "../lib/aiSpend.js";
+import type { AiUseSource } from "../lib/aiUsage.js";
+import { keptAiReservation, wasAiCallBilled } from "../lib/aiSpendGuard.js";
+import { normalizeSelectionSeed } from "../lib/random.js";
 
 export const populateMissingEmbeddings = internalAction({
 	args: {
