@@ -1,19 +1,19 @@
 import { convexTest } from "convex-test";
 import OpenAI from "openai";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "../_generated/api";
-import schema from "../schema";
-import { convexFunctionModules } from "../../vitestConvexModules";
+import { api, internal } from "../_generated/api.js";
+import schema from "../schema.js";
+import { convexFunctionModules } from "../../vitestConvexModules.js";
 import {
   ERROR_CODES,
   ERROR_MESSAGES,
   MAX_QUESTION_TAG_LENGTH,
   MAX_QUESTION_TAGS,
   MAX_QUESTION_TEXT_LENGTH,
-} from "../constants";
-import { convexErrorData } from "../lib/errorData";
-import { fingerprintText } from "../lib/promptArchitecture";
-import type { Doc, Id } from "../_generated/dataModel";
+} from "../constants.js";
+import { convexErrorData } from "../lib/errorData.js";
+import { fingerprintText } from "../lib/promptArchitecture.js";
+import type { Doc, Id } from "../_generated/dataModel.js";
 
 const AUTHOR_IDENTITY = {
   subject: "question-author",

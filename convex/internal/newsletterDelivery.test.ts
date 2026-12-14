@@ -1,8 +1,8 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { internal } from "../_generated/api";
-import schema from "../schema";
-import { convexFunctionModules } from "../../vitestConvexModules";
+import { internal } from "../_generated/api.js";
+import schema from "../schema.js";
+import { convexFunctionModules } from "../../vitestConvexModules.js";
 
 beforeEach(() => {
   vi.stubEnv("NEWSLETTER_SENDING_ENABLED", "true");

@@ -1,10 +1,10 @@
-import { internalAction } from "../_generated/server";
-import { internal } from "../_generated/api";
+import { internalAction } from "../_generated/server.js";
+import { internal } from "../_generated/api.js";
 import { v } from "convex/values";
-import { Id } from "../_generated/dataModel";
-import { createDailyQuestionEmail } from "../lib/emails";
-import { getResendApiKey } from "../lib/resend";
-import { MAX_DELIVERY_ATTEMPTS, PROCESSING_STALE_MS } from "./newsletterDelivery";
+import type { Id } from "../_generated/dataModel.js";
+import { createDailyQuestionEmail } from "../lib/emails.js";
+import { getResendApiKey } from "../lib/resend.js";
+import { MAX_DELIVERY_ATTEMPTS, PROCESSING_STALE_MS } from "./newsletterDelivery.js";
 
 const DEFAULT_BATCH_SIZE = 100;
 

@@ -1,7 +1,7 @@
 import { v, type Infer } from "convex/values";
-import { editorialReason } from "./questionReviewValidators";
-import { stripCodeFences } from "./promptArchitecture";
-import { taxonomyDefinition } from "./taxonomyDefinitions";
+import { editorialReason } from "./questionReviewValidators.js";
+import { stripCodeFences } from "./promptArchitecture.js";
+import { taxonomyDefinition } from "./taxonomyDefinitions.js";
 
 // The quality check: one model call that judges a generated question against the owner's
 // labeling rubric. This file is the pure part: the instructions, the answer parser and the

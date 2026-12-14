@@ -1,9 +1,9 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
-import schema from "./schema";
-import type { Doc, Id } from "./_generated/dataModel";
+import { api } from "./_generated/api.js";
+import schema from "./schema.js";
+import type { Doc, Id } from "./_generated/dataModel.js";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {

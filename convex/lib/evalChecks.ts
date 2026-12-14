@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
-import { CURLY_QUOTE, fingerprintText, normalizeQuestion, validateGeneratedQuestion } from "./promptArchitecture";
-import { taxonomyDefinition } from "./taxonomyDefinitions";
+import { CURLY_QUOTE, fingerprintText, normalizeQuestion, validateGeneratedQuestion } from "./promptArchitecture.js";
+import { taxonomyDefinition } from "./taxonomyDefinitions.js";
 
 /**
  * Evals spend AI budget and write generation runs, so they only run where a deployment opts in

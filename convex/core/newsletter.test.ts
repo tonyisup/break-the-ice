@@ -1,8 +1,8 @@
 import { convexTest } from "convex-test";
 import { expect, test, vi, beforeEach, afterEach } from "vitest";
-import { api } from "../_generated/api";
-import schema from "../schema";
-import { convexFunctionModules } from "../../vitestConvexModules";
+import { api } from "../_generated/api.js";
+import schema from "../schema.js";
+import { convexFunctionModules } from "../../vitestConvexModules.js";
 
 const originalFetch = global.fetch;
 const originalEnv = {

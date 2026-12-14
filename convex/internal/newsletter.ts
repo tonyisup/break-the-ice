@@ -1,11 +1,11 @@
 "use node"
 
-import { internalAction, type ActionCtx } from "../_generated/server";
-import { internal } from "../_generated/api";
+import { internalAction, type ActionCtx } from "../_generated/server.js";
+import { internal } from "../_generated/api.js";
 import { v } from "convex/values";
-import { Doc, Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel.js";
 import * as crypto from "crypto";
-import { isReadableByLink, isRetiredQuestion } from "../lib/questionAccess";
+import { isReadableByLink, isRetiredQuestion } from "../lib/questionAccess.js";
 
 const TRAILING_SLASHES_PATTERN = /\/{2,}$/;
 const NEWSLETTER_PICK_ATTEMPTS = 3;

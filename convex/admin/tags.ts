@@ -1,6 +1,6 @@
 import { v } from "convex/values";
-import { mutation } from "../_generated/server";
-import { ensureAdmin } from "../auth";
+import { mutation } from "../_generated/server.js";
+import { ensureAdmin } from "../auth.js";
 
 export const createTag = mutation({
 	args: {

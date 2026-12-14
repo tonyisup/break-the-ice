@@ -1,20 +1,20 @@
 "use node";
 
 import OpenAI, { APIConnectionError, APIConnectionTimeoutError, APIError, OpenAIError } from "openai";
-import { api, internal } from "../_generated/api";
-import type { Doc, Id } from "../_generated/dataModel";
-import type { ActionCtx } from "../_generated/server";
+import { api, internal } from "../_generated/api.js";
+import type { Doc, Id } from "../_generated/dataModel.js";
+import type { ActionCtx } from "../_generated/server.js";
 import {
   buildRemixPrompts,
   parseQuestionObjects,
   REMIX_PROMPT_LABEL,
-} from "./promptArchitecture";
-import { callReserveUsd, MAX_PROMPT_CHARS, type SpendClass } from "./aiSpend";
-import { assertOpenRouterModel } from "./openRouterModel";
+} from "./promptArchitecture.js";
+import { callReserveUsd, MAX_PROMPT_CHARS, type SpendClass } from "./aiSpend.js";
+import { assertOpenRouterModel } from "./openRouterModel.js";
 import { ConvexError } from "convex/values";
-import { ERROR_CODES, ERROR_MESSAGES } from "../constants";
-import { type AiUnansweredSlot, holdAiUnanswered, releaseAiUnanswered } from "./aiRateLimit";
-import type { GenerationRunnerStage } from "./generationProgress";
+import { ERROR_CODES, ERROR_MESSAGES } from "../constants.js";
+import { type AiUnansweredSlot, holdAiUnanswered, releaseAiUnanswered } from "./aiRateLimit.js";
+import type { GenerationRunnerStage } from "./generationProgress.js";
 import {
   type AiReservation,
   billedFailure,
@@ -23,7 +23,7 @@ import {
   releaseAiReservation,
   reserveAiSpend,
   settleAiCompletion,
-} from "./aiSpendGuard";
+} from "./aiSpendGuard.js";
 
 // Named here, not through an OpenRouter preset, so a model change shows in a diff and in every
 // run's record. Opus 5.5 was kept most often in the Oct 2026 blind labels (evals/README.md).

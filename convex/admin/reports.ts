@@ -1,9 +1,9 @@
 import { v } from "convex/values";
-import { query } from "../_generated/server";
-import type { Doc, Id } from "../_generated/dataModel";
-import { ensureAdmin } from "../auth";
-import { isPrivateUserQuestion, isQuestionPublic, isRetiredQuestion, isUserWrittenQuestion } from "../lib/questionAccess";
-import { shownWording } from "../lib/questionReview";
+import { query } from "../_generated/server.js";
+import type { Doc, Id } from "../_generated/dataModel.js";
+import { ensureAdmin } from "../auth.js";
+import { isPrivateUserQuestion, isQuestionPublic, isRetiredQuestion, isUserWrittenQuestion } from "../lib/questionAccess.js";
+import { shownWording } from "../lib/questionReview.js";
 
 /**
  * How many questions and analytics events one report reads. Together they stay under a query's

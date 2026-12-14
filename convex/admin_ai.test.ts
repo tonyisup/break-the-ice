@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest } from "convex-test";
 
-import { api } from "./_generated/api";
-import schema from "./schema";
+import { api } from "./_generated/api.js";
+import schema from "./schema.js";
 
 const originalFetch = global.fetch;
 const originalApiKey = process.env.QUIVERAI_API_KEY;

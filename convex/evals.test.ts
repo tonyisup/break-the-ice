@@ -3,13 +3,13 @@ import { createHash } from "node:crypto";
 import { convexTest } from "convex-test";
 import OpenAI from "openai";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { internal } from "./_generated/api";
-import schema from "./schema";
-import { spendDay, worstCaseCallCostUsd } from "./lib/aiSpend";
-import { fingerprintText } from "./lib/promptArchitecture";
-import { checkEvalCandidates, evalFingerprint } from "./lib/evalChecks";
+import { internal } from "./_generated/api.js";
+import schema from "./schema.js";
+import { spendDay, worstCaseCallCostUsd } from "./lib/aiSpend.js";
+import { fingerprintText } from "./lib/promptArchitecture.js";
+import { checkEvalCandidates, evalFingerprint } from "./lib/evalChecks.js";
 import { classifyFailure } from "../evals/runRecord.mjs";
-import { GENERATION_MODEL, openRouterClient } from "./lib/generationRunner";
+import { GENERATION_MODEL, openRouterClient } from "./lib/generationRunner.js";
 
 let create: ReturnType<typeof vi.spyOn>;
 

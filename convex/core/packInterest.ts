@@ -1,8 +1,8 @@
 import { v } from "convex/values";
-import { mutation, query } from "../_generated/server";
-import { PACK_OFFER } from "../lib/packOffer";
-import { findCanonicalUser } from "../lib/users";
-import { getUserOrCreate } from "./users";
+import { mutation, query } from "../_generated/server.js";
+import { PACK_OFFER } from "../lib/packOffer.js";
+import { findCanonicalUser } from "../lib/users.js";
+import { getUserOrCreate } from "./users.js";
 
 /**
  * Nothing is on sale yet. This measures whether people who run out of AI generations would

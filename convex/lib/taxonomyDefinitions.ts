@@ -1,6 +1,6 @@
 import { v, type Infer } from "convex/values";
-import type { Doc } from "../_generated/dataModel";
-import { briefLine } from "./brief";
+import type { Doc } from "../_generated/dataModel.js";
+import { briefLine } from "./brief.js";
 
 /** A judge reads these next to each question, and gets less accurate as its input grows. */
 const MAX_DEFINITION_CHARS = 300;

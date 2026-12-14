@@ -1,14 +1,14 @@
-import { internalMutation, MutationCtx } from "./_generated/server";
+import { internalMutation, MutationCtx } from "./_generated/server.js";
 import { v } from "convex/values";
 import {
   defaultIdealPromptLength,
   defaultQualityRubric,
   defaultToneAxesValue,
-} from "./lib/taxonomy";
+} from "./lib/taxonomy.js";
 import {
   seriousRelationshipStyles,
   seriousRelationshipTones,
-} from "./data/seriousRelationshipTaxonomy";
+} from "./data/seriousRelationshipTaxonomy.js";
 
 export const seedTakeover = internalMutation({
   args: {},

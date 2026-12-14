@@ -1,8 +1,8 @@
 import { convexTest } from "convex-test";
 import { expect, test } from "vitest";
-import { api } from "../_generated/api";
-import schema from "../schema";
-import { convexFunctionModules } from "../../vitestConvexModules";
+import { api } from "../_generated/api.js";
+import schema from "../schema.js";
+import { convexFunctionModules } from "../../vitestConvexModules.js";
 
 // Regression: launch checklist item 13 — timed-out feedback could be retried without duplicate protection.
 // Found by /qa on 2026-08-21

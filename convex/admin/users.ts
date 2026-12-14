@@ -1,7 +1,7 @@
 import { v } from "convex/values";
-import { query, mutation } from "../_generated/server";
-import { ensureAdmin } from "../auth";
-import { assertSubscribeAllowed } from "../lib/newsletterSending";
+import { query, mutation } from "../_generated/server.js";
+import { ensureAdmin } from "../auth.js";
+import { assertSubscribeAllowed } from "../lib/newsletterSending.js";
 
 export const makeAdmin = mutation({
 	args: {

@@ -1,18 +1,18 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
-import schema from "./schema";
-import { checkEvalCandidates } from "./lib/evalChecks";
+import { api, internal } from "./_generated/api.js";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import schema from "./schema.js";
+import { checkEvalCandidates } from "./lib/evalChecks.js";
 import {
   FINGERPRINT_MAX_REPORTED_COLLISIONS,
   FINGERPRINT_MAX_REPORTED_GROUP_MEMBERS,
   FINGERPRINT_RECOMPUTE_PAGE_SIZE,
   PRIVATE_FINGERPRINT_CLEAR_PAGE_SIZE,
   PROMPT_BACKFILL_BATCH_SIZE,
-} from "./internal/migrations";
-import { DEFAULT_BLUEPRINT_SLUG, fingerprintText } from "./lib/promptArchitecture";
+} from "./internal/migrations.js";
+import { DEFAULT_BLUEPRINT_SLUG, fingerprintText } from "./lib/promptArchitecture.js";
 
 type TestConvex = ReturnType<typeof convexTest>;
 type QuestionFields = Partial<Doc<"questions">>;

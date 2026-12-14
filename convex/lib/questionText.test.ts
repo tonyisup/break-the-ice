@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { ERROR_CODES, ERROR_MESSAGES, MAX_QUESTION_TEXT_LENGTH } from "../constants";
-import { convexErrorData } from "./errorData";
-import { requireQuestionText } from "./questionText";
+import { ERROR_CODES, ERROR_MESSAGES, MAX_QUESTION_TEXT_LENGTH } from "../constants.js";
+import { convexErrorData } from "./errorData.js";
+import { requireQuestionText } from "./questionText.js";
 
 function validationError(value: string) {
   try {

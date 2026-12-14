@@ -1,12 +1,12 @@
 import { ConvexError } from "convex/values";
 import { defineRateLimits } from "convex-helpers/server/rateLimit";
-import { internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
-import type { ActionCtx, MutationCtx } from "../_generated/server";
-import { ERROR_CODES, ERROR_MESSAGES } from "../constants";
-import { nextSpendDayStart, spendDay, type SpendClass } from "./aiSpend";
-import { budgetPaused, ensureAiBudget, isAiBudgetOpen } from "./aiSpendGuard";
-import { convexErrorData } from "./errorData";
+import { internal } from "../_generated/api.js";
+import type { Id } from "../_generated/dataModel.js";
+import type { ActionCtx, MutationCtx } from "../_generated/server.js";
+import { ERROR_CODES, ERROR_MESSAGES } from "../constants.js";
+import { nextSpendDayStart, spendDay, type SpendClass } from "./aiSpend.js";
+import { budgetPaused, ensureAiBudget, isAiBudgetOpen } from "./aiSpendGuard.js";
+import { convexErrorData } from "./errorData.js";
 
 // Per-caller limits on AI work, on top of the daily spend cap (lib/aiSpend.ts). The
 // cap bounds the bill; these bound how much of the day's budget one caller can spend.

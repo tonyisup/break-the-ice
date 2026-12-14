@@ -2,9 +2,9 @@
 import { convexTest } from "convex-test";
 import { validate } from "convex-helpers/validators";
 import { describe, expect, test } from "vitest";
-import { internal } from "./_generated/api";
-import { questionValidator } from "./admin/pruning";
-import schema from "./schema";
+import { internal } from "./_generated/api.js";
+import { questionValidator } from "./admin/pruning.js";
+import schema from "./schema.js";
 
 describe("admin pruning", () => {
   test("accepts current question documents when gathering pruning candidates", async () => {

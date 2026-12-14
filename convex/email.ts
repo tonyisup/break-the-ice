@@ -1,6 +1,6 @@
 "use node";
 
-import { internalAction } from "./_generated/server";
+import { internalAction } from "./_generated/server.js";
 import { v } from "convex/values";
 
 export const sendEmail = internalAction({

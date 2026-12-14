@@ -2,15 +2,15 @@
 import { convexTest } from "convex-test";
 import OpenAI, { APIConnectionTimeoutError, APIError } from "openai";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
-import schema from "./schema";
-import { ERROR_MESSAGES } from "./constants";
-import { QUALITY_CHECK_BACKFILL_LIMIT, QUALITY_CHECK_BACKFILL_TIME_BUDGET_MS, QUALITY_CHECK_RETRY_DELAY_MS } from "./internal/qualityCheck";
-import { MAX_PROMPT_CHARS, spendDay } from "./lib/aiSpend";
-import { BRIEF_PROMPT_LABEL } from "./lib/brief";
-import { openRouterClient } from "./lib/generationRunner";
-import { DEFAULT_BLUEPRINT_SLUG } from "./lib/promptArchitecture";
+import { api, internal } from "./_generated/api.js";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import schema from "./schema.js";
+import { ERROR_MESSAGES } from "./constants.js";
+import { QUALITY_CHECK_BACKFILL_LIMIT, QUALITY_CHECK_BACKFILL_TIME_BUDGET_MS, QUALITY_CHECK_RETRY_DELAY_MS } from "./internal/qualityCheck.js";
+import { MAX_PROMPT_CHARS, spendDay } from "./lib/aiSpend.js";
+import { BRIEF_PROMPT_LABEL } from "./lib/brief.js";
+import { openRouterClient } from "./lib/generationRunner.js";
+import { DEFAULT_BLUEPRINT_SLUG } from "./lib/promptArchitecture.js";
 import {
   QUALITY_CHECK_MODEL,
   QUALITY_CHECK_PROMPT_VERSION,
@@ -20,7 +20,7 @@ import {
   wouldPublish,
   type QualityCheckContext,
   type QualityVerdict,
-} from "./lib/qualityCheck";
+} from "./lib/qualityCheck.js";
 
 const ENV_KEYS = ["QUALITY_CHECK_MODE", "EVALS_ENABLED", "AI_DAILY_BUDGET_USD", "AI_DAILY_HARD_CAP_USD"];
 const counters = { totalLikes: 0, totalShows: 0, averageViewDuration: 0 };

@@ -1,10 +1,10 @@
 import { v } from "convex/values";
-import { internalMutation, internalQuery } from "../_generated/server";
-import { internal } from "../_generated/api";
-import { Doc } from "../_generated/dataModel";
-import { normalizeSelectionSeed } from "../lib/random";
-import { defaultQualityRubric, defaultToneAxesValue, latestActiveVersion } from "../lib/taxonomy";
-import { DEFAULT_TONE_COLOR, DEFAULT_TONE_ICON } from "../core/tones";
+import { internalMutation, internalQuery } from "../_generated/server.js";
+import { internal } from "../_generated/api.js";
+import type { Doc } from "../_generated/dataModel.js";
+import { normalizeSelectionSeed } from "../lib/random.js";
+import { defaultQualityRubric, defaultToneAxesValue, latestActiveVersion } from "../lib/taxonomy.js";
+import { DEFAULT_TONE_COLOR, DEFAULT_TONE_ICON } from "../core/tones.js";
 
 const TONE_BACKFILL_BATCH_SIZE = 100;
 

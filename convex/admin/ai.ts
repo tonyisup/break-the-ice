@@ -1,12 +1,12 @@
 "use node";
 
 import { v } from "convex/values";
-import { action } from "../_generated/server";
-import { ensureAdmin } from "../auth";
-import { internal } from "../_generated/api";
-import { Id } from "../_generated/dataModel";
-import { runPreviewQuestionGeneration } from "../lib/generationRunner";
-import { extractQuiverSvg } from "../../src/lib/quiver-svg";
+import { action } from "../_generated/server.js";
+import { ensureAdmin } from "../auth.js";
+import { internal } from "../_generated/api.js";
+import type { Id } from "../_generated/dataModel.js";
+import { runPreviewQuestionGeneration } from "../lib/generationRunner.js";
+import { extractQuiverSvg } from "../../src/lib/quiver-svg.js";
 
 const DEFAULT_QUIVER_TIMEOUT_MS = 30_000;
 const DEFAULT_QUIVER_MAX_ATTEMPTS = 2;

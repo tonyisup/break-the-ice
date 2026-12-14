@@ -1,19 +1,19 @@
 import { ConvexError, v } from "convex/values";
 import { doc } from "convex-helpers/validators";
-import { internalAction, internalMutation, internalQuery, mutation, query, type QueryCtx } from "../_generated/server";
-import { internal } from "../_generated/api";
-import type { Doc } from "../_generated/dataModel";
-import schema from "../schema";
-import { ensureAdmin } from "../auth";
-import { dailyCaps, FALLBACK_COST_PER_CALL_USD, spendDay } from "../lib/aiSpend";
-import { convexErrorData } from "../lib/errorData";
-import { GENERATION_MODEL, runPersistedQuestionGeneration } from "../lib/generationRunner";
-import { estimateCostUsd, type CostRates } from "../lib/generatorCost";
-import { isOpenRouterModel } from "../lib/openRouterModel";
-import { isQuestionPublic } from "../lib/questionAccess";
-import { latestActiveVersion } from "../lib/taxonomy";
-import { findTaxonomyVersions } from "../lib/taxonomyLookup";
-import { REPORT_QUESTION_LIMIT, statusOf } from "./reports";
+import { internalAction, internalMutation, internalQuery, mutation, query, type QueryCtx } from "../_generated/server.js";
+import { internal } from "../_generated/api.js";
+import type { Doc } from "../_generated/dataModel.js";
+import schema from "../schema.js";
+import { ensureAdmin } from "../auth.js";
+import { dailyCaps, FALLBACK_COST_PER_CALL_USD, spendDay } from "../lib/aiSpend.js";
+import { convexErrorData } from "../lib/errorData.js";
+import { GENERATION_MODEL, runPersistedQuestionGeneration } from "../lib/generationRunner.js";
+import { estimateCostUsd, type CostRates } from "../lib/generatorCost.js";
+import { isOpenRouterModel } from "../lib/openRouterModel.js";
+import { isQuestionPublic } from "../lib/questionAccess.js";
+import { latestActiveVersion } from "../lib/taxonomy.js";
+import { findTaxonomyVersions } from "../lib/taxonomyLookup.js";
+import { REPORT_QUESTION_LIMIT, statusOf } from "./reports.js";
 
 /** The most AI calls (cells × models) one experiment may make. */
 export const GENERATOR_MAX_CALLS = 100;

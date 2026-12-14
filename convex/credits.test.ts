@@ -2,13 +2,13 @@
 import { convexTest } from "convex-test";
 import Stripe from "stripe";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import schema from "./schema";
-import { ERROR_CODES } from "./constants";
-import { refundedCredits } from "./lib/credits";
-import { convexErrorData } from "./lib/errorData";
-import { PACK_OFFER } from "./lib/packOffer";
+import { api, internal } from "./_generated/api.js";
+import type { Id } from "./_generated/dataModel.js";
+import schema from "./schema.js";
+import { ERROR_CODES } from "./constants.js";
+import { refundedCredits } from "./lib/credits.js";
+import { convexErrorData } from "./lib/errorData.js";
+import { PACK_OFFER } from "./lib/packOffer.js";
 
 // Stripe is the only network edge. Webhook events are signed for real with a test secret; the
 // API client the actions use is a fake.
@@ -16,7 +16,7 @@ const fakeStripe = {
   checkout: { sessions: { create: vi.fn(), retrieve: vi.fn() } },
 };
 vi.mock("./lib/stripe", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./lib/stripe")>()),
+  ...(await importOriginal<typeof import("./lib/stripe.js")>()),
   stripeClient: () => fakeStripe,
 }));
 

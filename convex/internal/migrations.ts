@@ -1,13 +1,13 @@
 import { v, type Infer } from "convex/values";
-import { internalAction, internalMutation, internalQuery, type MutationCtx } from "../_generated/server";
-import { internal } from "../_generated/api";
-import type { Doc, Id } from "../_generated/dataModel";
-import { isPrivateUserQuestion, isQuestionPublic, isRetiredQuestion, isUserWrittenQuestion, normalizedRetirement } from "../lib/questionAccess";
-import { shownWording, syncReviewedEmbedding } from "../lib/questionReview";
-import { settleDuplicateGroup } from "../lib/questionReferences";
-import { defaultIdealPromptLength, defaultQualityRubric, defaultToneAxesValue, latestActiveVersion } from "../lib/taxonomy";
-import { DEFAULT_BLUEPRINT_SLUG, fingerprintText } from "../lib/promptArchitecture";
-import { STYLE_BRIEF_LINES, TONE_BRIEF_LINES, TOPIC_BRIEF_LINES, type BriefLine } from "../data/briefLines";
+import { internalAction, internalMutation, internalQuery, type MutationCtx } from "../_generated/server.js";
+import { internal } from "../_generated/api.js";
+import type { Doc, Id } from "../_generated/dataModel.js";
+import { isPrivateUserQuestion, isQuestionPublic, isRetiredQuestion, isUserWrittenQuestion, normalizedRetirement } from "../lib/questionAccess.js";
+import { shownWording, syncReviewedEmbedding } from "../lib/questionReview.js";
+import { settleDuplicateGroup } from "../lib/questionReferences.js";
+import { defaultIdealPromptLength, defaultQualityRubric, defaultToneAxesValue, latestActiveVersion } from "../lib/taxonomy.js";
+import { DEFAULT_BLUEPRINT_SLUG, fingerprintText } from "../lib/promptArchitecture.js";
+import { STYLE_BRIEF_LINES, TONE_BRIEF_LINES, TOPIC_BRIEF_LINES, type BriefLine } from "../data/briefLines.js";
 
 export const PROMPT_BACKFILL_BATCH_SIZE = 100;
 

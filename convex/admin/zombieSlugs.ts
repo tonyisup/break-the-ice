@@ -1,7 +1,7 @@
 import { v } from "convex/values";
-import { internalAction, internalMutation, internalQuery } from "../_generated/server";
-import { internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
+import { internalAction, internalMutation, internalQuery } from "../_generated/server.js";
+import { internal } from "../_generated/api.js";
+import type { Id } from "../_generated/dataModel.js";
 
 type ZombieEntry = {
 	slug: string;

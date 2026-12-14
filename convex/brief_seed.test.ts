@@ -2,11 +2,11 @@
 import { convexTest } from "convex-test";
 import OpenAI from "openai";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
-import schema from "./schema";
-import { STYLE_BRIEF_LINES, TONE_BRIEF_LINES, TOPIC_BRIEF_LINES } from "./data/briefLines";
-import { openRouterClient } from "./lib/generationRunner";
+import { api, internal } from "./_generated/api.js";
+import type { Doc, Id } from "./_generated/dataModel.js";
+import schema from "./schema.js";
+import { STYLE_BRIEF_LINES, TONE_BRIEF_LINES, TOPIC_BRIEF_LINES } from "./data/briefLines.js";
+import { openRouterClient } from "./lib/generationRunner.js";
 
 type TestConvex = ReturnType<typeof convexTest>;
 

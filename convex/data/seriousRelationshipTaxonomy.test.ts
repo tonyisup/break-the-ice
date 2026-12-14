@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { validateGeneratedQuestion } from "../lib/promptArchitecture";
+import { validateGeneratedQuestion } from "../lib/promptArchitecture.js";
 import {
   seriousRelationshipStyles,
   seriousRelationshipTones,
-} from "./seriousRelationshipTaxonomy";
+} from "./seriousRelationshipTaxonomy.js";
 
 const supportedIcons = new Set([
   "Anchor",

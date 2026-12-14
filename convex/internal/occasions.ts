@@ -1,9 +1,9 @@
 import { v } from "convex/values";
-import { internalMutation, type QueryCtx } from "../_generated/server";
-import type { Doc } from "../_generated/dataModel";
-import { OCCASION_SEEDS, type OccasionSeed } from "../data/occasionSeeds";
-import { MAX_OCCASION_QUESTIONS, RECOMMENDED_OCCASION_SAMPLES } from "../lib/occasions";
-import { isListableQuestion } from "../lib/occasionQuestions";
+import { internalMutation, type QueryCtx } from "../_generated/server.js";
+import type { Doc } from "../_generated/dataModel.js";
+import { OCCASION_SEEDS, type OccasionSeed } from "../data/occasionSeeds.js";
+import { MAX_OCCASION_QUESTIONS, RECOMMENDED_OCCASION_SAMPLES } from "../lib/occasions.js";
+import { isListableQuestion } from "../lib/occasionQuestions.js";
 
 /** Questions a seeded deck starts with, unless the run asks for another number. */
 const DEFAULT_SEED_PREFILL = 30;

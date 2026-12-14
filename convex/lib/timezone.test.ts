@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { getZonedCalendarDate, isValidTimeZone } from "./timezone";
+import { getZonedCalendarDate, isValidTimeZone } from "./timezone.js";
 
 describe("calendar dates in a time zone", () => {
   test("keeps Los Angeles on Monday after UTC has advanced to Tuesday", () => {

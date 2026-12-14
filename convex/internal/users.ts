@@ -1,14 +1,14 @@
 import { v } from "convex/values";
-import { internalMutation, internalQuery, internalAction, type QueryCtx } from "../_generated/server";
-import type { Id } from "../_generated/dataModel";
-import { internal } from "../_generated/api";
-import { calculateAverageEmbedding } from "../lib/embeddings";
-import { findCanonicalUser, getOrCreateCanonicalUser, isDeletedClerkAccount } from "../lib/users";
+import { internalMutation, internalQuery, internalAction, type QueryCtx } from "../_generated/server.js";
+import type { Id } from "../_generated/dataModel.js";
+import { internal } from "../_generated/api.js";
+import { calculateAverageEmbedding } from "../lib/embeddings.js";
+import { findCanonicalUser, getOrCreateCanonicalUser, isDeletedClerkAccount } from "../lib/users.js";
 import {
 	checkAndIncrementAiUsage,
 	decrementAiUsage,
-} from "../lib/aiUsage";
-import { isUserWrittenQuestion } from "../lib/questionAccess";
+} from "../lib/aiUsage.js";
+import { isUserWrittenQuestion } from "../lib/questionAccess.js";
 
 export const getUserById = internalQuery({
 	args: { id: v.id("users") },

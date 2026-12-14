@@ -1,10 +1,10 @@
 import { v } from "convex/values";
-import { internalAction, internalMutation, internalQuery, type MutationCtx } from "../_generated/server";
-import { internal } from "../_generated/api";
-import type { Doc, Id } from "../_generated/dataModel";
-import { isQuestionPublic } from "../lib/questionAccess";
-import { removeQuestionReferences } from "../lib/questionReferences";
-import { isDeletedClerkAccount } from "../lib/users";
+import { internalAction, internalMutation, internalQuery, type MutationCtx } from "../_generated/server.js";
+import { internal } from "../_generated/api.js";
+import type { Doc, Id } from "../_generated/dataModel.js";
+import { isQuestionPublic } from "../lib/questionAccess.js";
+import { removeQuestionReferences } from "../lib/questionReferences.js";
+import { isDeletedClerkAccount } from "../lib/users.js";
 
 /*
  * Deleting a person when their Clerk account is deleted.

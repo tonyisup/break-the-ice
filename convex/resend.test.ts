@@ -1,8 +1,8 @@
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api } from "./_generated/api";
-import schema from "./schema";
-import { convexFunctionModules } from "../vitestConvexModules";
+import { api } from "./_generated/api.js";
+import schema from "./schema.js";
+import { convexFunctionModules } from "../vitestConvexModules.js";
 
 describe("newsletter contact authorization", () => {
   test("anonymous callers cannot inspect arbitrary email status", async () => {

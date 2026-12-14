@@ -1,10 +1,10 @@
 import { convexTest } from "convex-test";
 import { expect, test } from "vitest";
-import { internal } from "../_generated/api";
-import schema from "../schema";
-import { convexFunctionModules } from "../../vitestConvexModules";
+import { internal } from "../_generated/api.js";
+import schema from "../schema.js";
+import { convexFunctionModules } from "../../vitestConvexModules.js";
 import { validate } from "convex-helpers/validators";
-import { questionByIdResultValidator } from "./questions";
+import { questionByIdResultValidator } from "./questions.js";
 
 test("getQuestionById returns generated question metadata", async () => {
 	const t = convexTest(schema, convexFunctionModules);

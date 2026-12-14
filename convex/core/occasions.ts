@@ -1,11 +1,11 @@
 import { v } from "convex/values";
-import { query, type QueryCtx } from "../_generated/server";
-import type { Doc } from "../_generated/dataModel";
-import { withoutVerdict } from "../lib/questionAccess";
-import { createLabelResolver, readListableQuestions } from "../lib/occasionQuestions";
-import { isQuestionAllowedByPreferences, resolveQuestionPreferenceFilters } from "../lib/questionPreferences";
-import { shuffleWithSeed } from "../lib/random";
-import { MAX_OCCASION_SAMPLES } from "../lib/occasions";
+import { query, type QueryCtx } from "../_generated/server.js";
+import type { Doc } from "../_generated/dataModel.js";
+import { withoutVerdict } from "../lib/questionAccess.js";
+import { createLabelResolver, readListableQuestions } from "../lib/occasionQuestions.js";
+import { isQuestionAllowedByPreferences, resolveQuestionPreferenceFilters } from "../lib/questionPreferences.js";
+import { shuffleWithSeed } from "../lib/random.js";
+import { MAX_OCCASION_SAMPLES } from "../lib/occasions.js";
 
 /*
  * The published occasion decks, as the public pages and the feed read them. Drafts are only

@@ -1,9 +1,9 @@
-import { getAiPlanLimit, AI_USAGE_CYCLE_MS } from "./aiPlanLimits";
+import { getAiPlanLimit, AI_USAGE_CYCLE_MS } from "./aiPlanLimits.js";
 import { ConvexError } from "convex/values";
-import { Doc, Id } from "../_generated/dataModel";
-import { MutationCtx, QueryCtx } from "../_generated/server";
-import { ERROR_CODES, ERROR_MESSAGES } from "../constants";
-import type { CreditLedgerReason } from "./credits";
+import type { Doc, Id } from "../_generated/dataModel.js";
+import { MutationCtx, QueryCtx } from "../_generated/server.js";
+import { ERROR_CODES, ERROR_MESSAGES } from "../constants.js";
+import type { CreditLedgerReason } from "./credits.js";
 
 // A person's AI requests: a free allowance each 30-day cycle (MAX_FREE_AIGEN), then bought
 // credits (lib/credits.ts), which never expire.

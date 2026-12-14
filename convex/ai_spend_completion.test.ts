@@ -4,17 +4,17 @@ import { ConvexError } from "convex/values";
 import { getFunctionName } from "convex/server";
 import OpenAI, { APIConnectionError, APIConnectionTimeoutError, APIError, OpenAIError } from "openai";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
-import schema from "./schema";
-import { ERROR_CODES, ERROR_MESSAGES, MAX_FEED_GENERATION_COUNT } from "./constants";
-import { completionUsage, dailyCaps, DEFAULT_DAILY_BUDGET_USD, DEFAULT_DAILY_HARD_CAP_USD, DEFAULT_DAILY_PAID_CAP_USD, FALLBACK_COST_PER_CALL_USD, spendDay, worstCaseCallCostUsd } from "./lib/aiSpend";
-import { billedFailure, keepAiReservation, keptAiReservation } from "./lib/aiSpendGuard";
-import * as aiRateLimitLib from "./lib/aiRateLimit";
-import { ensureAiUnansweredLeft, holdAiUnanswered, isAiStopError, releaseAiUnanswered } from "./lib/aiRateLimit";
-import { convexErrorData } from "./lib/errorData";
-import { GENERATION_MODEL, maxOutputTokens, openRouterClient } from "./lib/generationRunner";
-import { clampBatchSize } from "./lib/promptArchitecture";
-import { getAiPlanLimit } from "./lib/aiPlanLimits";
+import { api, internal } from "./_generated/api.js";
+import schema from "./schema.js";
+import { ERROR_CODES, ERROR_MESSAGES, MAX_FEED_GENERATION_COUNT } from "./constants.js";
+import { completionUsage, dailyCaps, DEFAULT_DAILY_BUDGET_USD, DEFAULT_DAILY_HARD_CAP_USD, DEFAULT_DAILY_PAID_CAP_USD, FALLBACK_COST_PER_CALL_USD, spendDay, worstCaseCallCostUsd } from "./lib/aiSpend.js";
+import { billedFailure, keepAiReservation, keptAiReservation } from "./lib/aiSpendGuard.js";
+import * as aiRateLimitLib from "./lib/aiRateLimit.js";
+import { ensureAiUnansweredLeft, holdAiUnanswered, isAiStopError, releaseAiUnanswered } from "./lib/aiRateLimit.js";
+import { convexErrorData } from "./lib/errorData.js";
+import { GENERATION_MODEL, maxOutputTokens, openRouterClient } from "./lib/generationRunner.js";
+import { clampBatchSize } from "./lib/promptArchitecture.js";
+import { getAiPlanLimit } from "./lib/aiPlanLimits.js";
 
 // The model call is the only network edge: stub it on the shared client so the rest
 // of the pipeline (budget check, run bookkeeping, spend ledger) runs for real.

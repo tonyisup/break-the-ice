@@ -1,6 +1,6 @@
-import { mutation, query } from "../_generated/server";
+import { mutation, query } from "../_generated/server.js";
 import { v } from "convex/values";
-import { ensureAdmin } from "../auth";
+import { ensureAdmin } from "../auth.js";
 
 export const getFeedback = query({
 	args: {},
