@@ -102,24 +102,6 @@
 
 ## Credit packs
 
-### Launch credit packs
-
-**What:** Checkout is closed while `PACKS_ENABLED` (Convex) or `VITE_PACKS_ENABLED` (frontend) is off, so each purchase check below needs both on for the deployment it runs on. In order:
-1. Get Stripe's approval for Managed Payments with an eligible tax code on the pack's product. If Stripe refuses, stop and decide before launch.
-2. On the test deployment, set `STRIPE_SECRET_KEY` (test key), `STRIPE_PRICE_ID` and `STRIPE_WEBHOOK_SECRET`, and register the webhook at `https://<deployment>.convex.site/stripe-webhook` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`, `charge.dispute.created` and `charge.dispute.closed`.
-3. Turn both flags on there and buy a pack end to end in Stripe test mode. Turn them off again if launch is still pending.
-4. On prod, set the live Stripe values, register the webhook the same way, and set `MAX_FREE_AIGEN=20` and `AI_DAILY_PAID_CAP_USD=20`. Deploy Convex before the frontend.
-5. Turn both flags on, make one live purchase and refund, and check the `creditPurchases` and `creditLedger` rows. Turn them off again if launch is still pending.
-6. Launch: turn both flags on (and leave them on).
-
-**Why:** v0.14.0.0 ships the code switched off. None of these steps can happen before the code is deployed, and selling without them would mean no tax handling, no webhook, or wrong free limits.
-
-**Context:** Deferred from plan: ~/.gstack/projects/tonyisup-break-the-ice/t3-stripe-ai-pack-payments-eng-review-20261129-122524.md (T6, D3). README.md "Stripe setup" lists the env values. The price is flat: $5 for one pack.
-
-**Effort:** M
-**Priority:** P1
-**Depends on:** Stripe Managed Payments approval
-
 ### Say the right thing on /credits for a lost dispute or a refund that took nothing back
 
 **What:** The "on hold" text says credits are paused until the dispute is settled, which is wrong once it is lost; the "refunded" text says credits were taken back, which is wrong for a purchase saved for review or one whose credits were already spent.
@@ -780,6 +762,25 @@ Smaller still: have `select.mjs` say "4 or above" from its constant where it wri
 **Depends on:** None
 
 ## Completed
+
+### Launch credit packs
+
+**What:** Checkout is closed while `PACKS_ENABLED` (Convex) or `VITE_PACKS_ENABLED` (frontend) is off, so each purchase check below needs both on for the deployment it runs on. In order:
+1. Get Stripe's approval for Managed Payments with an eligible tax code on the pack's product. If Stripe refuses, stop and decide before launch.
+2. On the test deployment, set `STRIPE_SECRET_KEY` (test key), `STRIPE_PRICE_ID` and `STRIPE_WEBHOOK_SECRET`, and register the webhook at `https://<deployment>.convex.site/stripe-webhook` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`, `charge.dispute.created` and `charge.dispute.closed`.
+3. Turn both flags on there and buy a pack end to end in Stripe test mode. Turn them off again if launch is still pending.
+4. On prod, set the live Stripe values, register the webhook the same way, and set `MAX_FREE_AIGEN=20` and `AI_DAILY_PAID_CAP_USD=20`. Deploy Convex before the frontend.
+5. Turn both flags on, make one live purchase and refund, and check the `creditPurchases` and `creditLedger` rows. Turn them off again if launch is still pending.
+6. Launch: turn both flags on (and leave them on).
+
+**Why:** v0.14.0.0 ships the code switched off. None of these steps can happen before the code is deployed, and selling without them would mean no tax handling, no webhook, or wrong free limits.
+
+**Context:** Deferred from plan: ~/.gstack/projects/tonyisup-break-the-ice/t3-stripe-ai-pack-payments-eng-review-20261129-122524.md (T6, D3). README.md "Stripe setup" lists the env values. The price is flat: $5 for one pack.
+
+**Effort:** M
+**Priority:** P1
+**Depends on:** Stripe Managed Payments approval
+**Completed:** launched 2026-12-14 (code in v0.14.0.0, refund terms in v0.14.2.0). One live purchase and refund checked in `creditPurchases` and `creditLedger`. Disputes and spending a bought credit have not run live yet.
 
 ### Narrow the schema once the workspace clean-up has run everywhere
 
