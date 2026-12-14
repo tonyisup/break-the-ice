@@ -123,13 +123,13 @@ describe("cleaning up references to deleted questions", () => {
 });
 
 describe("deleting a question takes its references with it", () => {
-  async function setupLive(t: TestConvex) {
+  async function setupLive(t: TestConvex, status: "private" | "pending" = "private") {
     return await t.run(async (ctx) => {
       const userId = await ctx.db.insert("users", { email: "reader@example.com", clerkId: "reader-clerk" });
       const target = await ctx.db.insert("questions", {
         customText: "Which song is stuck in your head?",
         authorId: userId,
-        status: "private",
+        status,
         ...counters,
       });
       const other = await ctx.db.insert("questions", { text: "Question other?", status: "public", ...counters });
@@ -152,7 +152,7 @@ describe("deleting a question takes its references with it", () => {
 
   test("an admin delete", async () => {
     const t = convexTest(schema, import.meta.glob("./**/*.ts"));
-    const { target } = await setupLive(t);
+    const { target } = await setupLive(t, "pending");
 
     await t.withIdentity(ADMIN).mutation(api.admin.questions.deleteQuestion, { id: target });
 
@@ -266,14 +266,14 @@ describe("deleting a question leaves everything else alone", () => {
   const READER = { subject: "reader-clerk", tokenIdentifier: "test|reader-clerk", email: "reader@example.com" };
 
   /** `target` is the reader's question; `x`, `y` stay; `gone` was hard-deleted earlier. */
-  async function setupNeighbours(t: TestConvex, options: { existingPair?: boolean } = {}) {
+  async function setupNeighbours(t: TestConvex, options: { existingPair?: boolean; submitted?: boolean } = {}) {
     return await t.run(async (ctx) => {
       const userId = await ctx.db.insert("users", { email: "reader@example.com", clerkId: "reader-clerk" });
       await ctx.db.insert("users", { email: "someone@example.com", clerkId: "someone-clerk" });
       const target = await ctx.db.insert("questions", {
         customText: "Which song is stuck in your head?",
         authorId: userId,
-        status: "private",
+        status: options.submitted ? "pending" : "private",
         ...counters,
       });
       const [x, y, gone] = await Promise.all(
@@ -311,7 +311,7 @@ describe("deleting a question leaves everything else alone", () => {
 
   test("it removes the question's own rows and keeps other questions' rows and review history", async () => {
     const t = convexTest(schema, import.meta.glob("./**/*.ts"));
-    const ids = await setupNeighbours(t);
+    const ids = await setupNeighbours(t, { submitted: true });
 
     await t.withIdentity(ADMIN).mutation(api.admin.questions.deleteQuestion, { id: ids.target });
 
@@ -353,7 +353,7 @@ describe("deleting a question leaves everything else alone", () => {
 
   test("it drops a pending group whose remaining pair already has its own row", async () => {
     const t = convexTest(schema, import.meta.glob("./**/*.ts"));
-    const ids = await setupNeighbours(t, { existingPair: true });
+    const ids = await setupNeighbours(t, { existingPair: true, submitted: true });
 
     await t.withIdentity(ADMIN).mutation(api.admin.questions.deleteQuestion, { id: ids.target });
 

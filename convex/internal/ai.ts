@@ -1,5 +1,6 @@
 "use node";
 
+import { isPersonalDraft } from "../lib/questionAccess.js";
 import { v } from "convex/values";
 import { internalAction, ActionCtx } from "../_generated/server.js";
 import { api, internal } from "../_generated/api.js";
@@ -370,7 +371,7 @@ export const remixQuestion = internalAction({
 	handler: async (ctx, args): Promise<string> => {
 		const question = await ctx.runQuery(internal.internal.questions.getQuestionById, { id: args.questionId });
 		const questionText = question?.text || question?.customText;
-		if (!question || !questionText) {
+		if (!question || isPersonalDraft(question) || !questionText) {
 			throw new Error("Question not found or has no text");
 		}
 

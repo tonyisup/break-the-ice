@@ -1,3 +1,4 @@
+import { isPersonalDraft } from "../lib/questionAccess.js";
 import { v } from "convex/values";
 import { query, mutation } from "../_generated/server.js";
 import { ensureAdmin } from "../auth.js";
@@ -174,7 +175,7 @@ export const getUserQuestions = query({
 		const results = await Promise.all(
 			userQuestions.map(async (uq) => {
 				const question = await ctx.db.get(uq.questionId);
-				return { ...uq, question };
+				return { ...uq, question: question && isPersonalDraft(question) ? null : question };
 			})
 		);
 		return results;
