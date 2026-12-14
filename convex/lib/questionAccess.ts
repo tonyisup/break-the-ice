@@ -28,17 +28,23 @@ export function normalizedRetirement(question: RetirementFields): RetirementFiel
 	return { status: "pruned", prunedAt: question.prunedAt };
 }
 
-/**
- * A question document as anyone but an admin gets it: without the quality check's verdict.
- * The verdict is the owner's, and someone who can read what the check thinks of their question
- * can steer it. Every function people's apps call that returns a question document passes it
- * through here.
+/** Keep draft wording and internal moderation data out of shared client responses.
+ * Legacy approvals may store the published wording only in customText.
+ * Non-public personal rows have already passed an owner check before reaching this helper.
  */
-export function withoutVerdict<T extends { qualityCheck?: unknown; safetyFlags?: unknown }>(
-	question: T,
-): Omit<T, "qualityCheck" | "safetyFlags"> {
-	const { qualityCheck: _check, safetyFlags: _flags, ...rest } = question;
+export function withoutVerdict<T extends Doc<"questions">>(question: T) {
+	const { qualityCheck: _check, safetyFlags: _flags, moderationNotes: _notes, ...rest } = question;
+	if (isQuestionPublic(question)) {
+		delete rest.authorId;
+		rest.text ??= rest.customText;
+		delete rest.customText;
+	}
 	return rest;
+}
+
+/** Private author drafts, including rejected submissions, are outside editorial tools. */
+export function isPersonalDraft(question: Doc<"questions">): boolean {
+	return question.status === "private" && isUserWrittenQuestion(question);
 }
 
 export function isQuestionPublic(question: Doc<"questions">): boolean {

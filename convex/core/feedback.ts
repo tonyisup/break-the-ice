@@ -1,3 +1,4 @@
+import { findSessionUser } from "../lib/users.js";
 import { mutation, query } from "../_generated/server.js";
 import { v } from "convex/values";
 
@@ -20,17 +21,7 @@ export const submitFeedback = mutation({
 		}
 
 		const identity = await ctx.auth.getUserIdentity();
-		let userId;
-		if (identity) {
-			const user = await ctx.db
-				.query("users")
-				.withIndex("email", (q) => q.eq("email", identity.email))
-				.unique();
-
-			if (user) {
-				userId = user._id;
-			}
-		}
+		const userId = identity ? (await findSessionUser(ctx, identity))?._id : undefined;
 
 		// Rate limiting: Limit to 5 submissions per hour per user/session
 		const oneHourAgo = Date.now() - 60 * 60 * 1000;

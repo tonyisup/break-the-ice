@@ -1,3 +1,4 @@
+import type { UserIdentity } from "convex/server";
 import { ConvexError } from "convex/values";
 import type { Doc } from "../_generated/dataModel.js";
 import { MutationCtx, QueryCtx } from "../_generated/server.js";
@@ -73,7 +74,13 @@ export async function collectUserCandidates(ctx: QueryCtx | MutationCtx, lookup:
   }
 
   return {
-    candidates: [...candidates.values()],
+    // A matching address must never rebind another Clerk account, even during
+    // store() or a profile webhook. Unlinked newsletter rows can still be claimed.
+    candidates: [...candidates.values()].filter((user) => {
+      if (!lookup.clerkId) return true;
+      if (user.clerkId) return user.clerkId === lookup.clerkId;
+      return !user.tokenIdentifier || user.tokenIdentifier === lookup.tokenIdentifier;
+    }),
     normalizedEmail,
   };
 }
@@ -100,6 +107,12 @@ export async function findCanonicalUser(
       userScore(right, scoredLookup) - userScore(left, scoredLookup) ||
       left._creationTime - right._creationTime
     )[0] ?? null;
+}
+
+/** Authorize private data by the signed-in account. Email is optional and can change owners. */
+export async function findSessionUser(ctx: QueryCtx | MutationCtx, identity: UserIdentity) {
+  if (!identity.subject) return null;
+  return findCanonicalUser(ctx, { clerkId: identity.subject, tokenIdentifier: identity.tokenIdentifier });
 }
 
 /** Whether a Clerk account was deleted (internal/userDeletion.ts). Clerk never reuses an id. */

@@ -1,3 +1,4 @@
+import { isPersonalDraft } from "../lib/questionAccess.js";
 import { ConvexError, v } from "convex/values";
 import { mutation, query, type QueryCtx } from "../_generated/server.js";
 import type { Doc, Id } from "../_generated/dataModel.js";
@@ -123,7 +124,8 @@ export const getOccasionAdmin = query({
     const rows = await Promise.all(occasion.questionIds.map((questionId) => ctx.db.get(questionId)));
     const questions = await Promise.all(
       occasion.questionIds.map(async (questionId, index) => {
-        const question = rows[index];
+        const row = rows[index];
+        const question = row && !isPersonalDraft(row) ? row : null;
         return {
           _id: questionId,
           // A deleted question is stripped from decks; this covers one deleted some other way.

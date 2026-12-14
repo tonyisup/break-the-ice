@@ -6,7 +6,7 @@ import { findUserQuestion, findUserStyle, findUserTone } from "../lib/userEngage
 import { ignoredWorkspaceArg } from "../lib/ignoredWorkspaceArg.js";
 import { getUserOrCreate } from "./users.js";
 import { canReadQuestion, readableQuestionIds, withoutVerdict } from "../lib/questionAccess.js";
-import { findCanonicalUser } from "../lib/users.js";
+import { findSessionUser } from "../lib/users.js";
 import { latestActiveVersion } from "../lib/taxonomy.js";
 import { findTaxonomyVersions } from "../lib/taxonomyLookup.js";
 
@@ -29,10 +29,7 @@ export const getSettings = query({
 			return null;
 		}
 
-		const user = await ctx.db
-			.query("users")
-			.withIndex("email", (q) => q.eq("email", identity.email))
-			.unique();
+		const user = await findSessionUser(ctx, identity);
 
 		if (!user) {
 			return null;
@@ -96,11 +93,7 @@ export const getQuestionHistory = query({
 			return [];
 		}
 
-		const user = await findCanonicalUser(ctx, {
-			clerkId: identity.subject,
-			tokenIdentifier: identity.tokenIdentifier,
-			email: identity.email,
-		});
+		const user = await findSessionUser(ctx, identity);
 
 		if (!user) {
 			return [];
@@ -632,10 +625,7 @@ export const getHiddenStyleIds = query({
 			return null;
 		}
 
-		const user = await ctx.db
-			.query("users")
-			.withIndex("email", (q) => q.eq("email", identity.email))
-			.unique();
+		const user = await findSessionUser(ctx, identity);
 
 		if (!user) {
 			return null;
@@ -668,10 +658,7 @@ export const addHiddenStyleId = mutation({
 		const identity = await ctx.auth.getUserIdentity();
 		if (!identity) return null;
 
-		const user = await ctx.db
-			.query("users")
-			.withIndex("email", (q) => q.eq("email", identity.email))
-			.unique();
+		const user = await findSessionUser(ctx, identity);
 		if (!user) return null;
 
 		const styleId = ctx.db.normalizeId("styles", args.styleId);
@@ -715,10 +702,7 @@ export const removeHiddenStyleId = mutation({
 		const identity = await ctx.auth.getUserIdentity();
 		if (!identity) return null;
 
-		const user = await ctx.db
-			.query("users")
-			.withIndex("email", (q) => q.eq("email", identity.email))
-			.unique();
+		const user = await findSessionUser(ctx, identity);
 		if (!user) return null;
 
 		const styleId = ctx.db.normalizeId("styles", args.styleId);
@@ -754,10 +738,7 @@ export const getHiddenToneIds = query({
 			return null;
 		}
 
-		const user = await ctx.db
-			.query("users")
-			.withIndex("email", (q) => q.eq("email", identity.email))
-			.unique();
+		const user = await findSessionUser(ctx, identity);
 
 		if (!user) {
 			return null;
@@ -788,10 +769,7 @@ export const addHiddenToneId = mutation({
 		const identity = await ctx.auth.getUserIdentity();
 		if (!identity) return null;
 
-		const user = await ctx.db
-			.query("users")
-			.withIndex("email", (q) => q.eq("email", identity.email))
-			.unique();
+		const user = await findSessionUser(ctx, identity);
 		if (!user) return null;
 
 		const toneId = ctx.db.normalizeId("tones", args.toneId);
@@ -835,10 +813,7 @@ export const removeHiddenToneId = mutation({
 		const identity = await ctx.auth.getUserIdentity();
 		if (!identity) return null;
 
-		const user = await ctx.db
-			.query("users")
-			.withIndex("email", (q) => q.eq("email", identity.email))
-			.unique();
+		const user = await findSessionUser(ctx, identity);
 		if (!user) return null;
 
 		const toneId = ctx.db.normalizeId("tones", args.toneId);

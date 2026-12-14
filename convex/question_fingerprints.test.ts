@@ -746,7 +746,7 @@ describe("private questions keep no fingerprint", () => {
     const { t, insertGenerated } = await setup();
     const admin = t.withIdentity(editor);
     const withText = await insertQuestion(t, { authorId: "author-1", customText: smell, status: "pending" });
-    const statusOnly = await insertQuestion(t, { authorId: "author-2", customText: bus, status: "private" });
+    const statusOnly = await insertQuestion(t, { authorId: "author-2", customText: bus, status: "pending" });
 
     await admin.mutation(api.admin.questions.updateQuestion, {
       id: withText,
@@ -872,7 +872,8 @@ describe("private questions keep no fingerprint", () => {
       text: smell,
       status: "private",
     });
-    await admin.mutation(api.admin.questions.updateQuestion, { id: personal, expectedRevision: 1, reviewReason: "Reword", text: bus });
+    // Only the author can change a draft after rejection.
+    await t.run(ctx => ctx.db.patch(personal, { customText: bus, reviewRevision: 2 }));
 
     const reviews = await admin.query(api.admin.pruning.getReviewHistory, { source: "question" });
     const approval = reviews.find((review) => review.reason === "Mark personal")!;
@@ -903,27 +904,28 @@ describe("private questions keep no fingerprint", () => {
     expect(await fingerprintOf(t, submission)).toBe("q_old_submission");
   });
 
-  test("publishing a reworded private submission with the status alone fingerprints the edited text", async () => {
+  test("publishing a reworded pending submission with the status alone fingerprints the edited text", async () => {
     const { t } = await setup();
     const admin = t.withIdentity(editor);
     const reworded = "Which seat do you pick first on a bus?";
     // Mark Personal saved the edited wording in text; customText keeps what was submitted.
-    const submission = await insertQuestion(t, { authorId: "author-1", customText: bus, text: reworded, status: "private" });
+    const submission = await insertQuestion(t, { authorId: "author-1", customText: bus, text: reworded, status: "pending" });
 
     await admin.mutation(api.admin.questions.updateQuestion, { id: submission, expectedRevision: 0, reviewReason: "Approve", status: "public" });
 
     expect(await fingerprintOf(t, submission)).toBe(fingerprintText(reworded));
   });
 
-  test("publishing a private question with no wording to fingerprint leaves it without one", async () => {
+  test("an admin cannot publish a legacy private question marked only by kind", async () => {
     const { t } = await setup();
     const admin = t.withIdentity(editor);
     const blank = await insertQuestion(t, { kind: "personal", status: "private", fingerprint: "q_old_blank" });
 
-    await admin.mutation(api.admin.questions.updateQuestion, { id: blank, expectedRevision: 0, reviewReason: "Publish", status: "public" });
+    await expect(admin.mutation(api.admin.questions.updateQuestion, {
+      id: blank, expectedRevision: 0, reviewReason: "Publish", status: "public",
+    })).rejects.toThrow("Question not found");
 
-    expect(await t.run(async (ctx) => ctx.db.get(blank))).toMatchObject({ status: "public" });
-    expect(await fingerprintOf(t, blank)).toBeNull();
+    expect(await t.run(async (ctx) => ctx.db.get(blank))).toMatchObject({ status: "private", fingerprint: "q_old_blank" });
   });
 
   test("undoing a prune of a library question is still refused once the recompute changed its fingerprint", async () => {
@@ -1163,7 +1165,7 @@ describe("clearing fingerprints private questions still hold", () => {
       metadata: { isAdmin: "true" },
     });
     // Keeping a flagged question changes nothing on it, so the review records the fingerprint it still had.
-    const personal = await insertQuestion(t, { authorId: "author-1", customText: smell, status: "private", fingerprint: fingerprintText(smell) });
+    const personal = await insertQuestion(t, { authorId: "author-1", customText: smell, status: "pending", fingerprint: fingerprintText(smell) });
     const pruningId = await admin.mutation(api.admin.pruning.flagQuestion, { questionId: personal, reasons: ["awkward_wording"], notes: "Needs review" });
     await admin.mutation(api.admin.pruning.rejectPruning, { pruningId, reason: "Clear enough as written", expectedRevision: 1 });
     expect(await t.action(internal.internal.migrations.clearPrivateQuestionFingerprints, { dryRun: false })).toMatchObject({ cleared: 1 });
@@ -1172,7 +1174,7 @@ describe("clearing fingerprints private questions still hold", () => {
     const kept = history.find((review) => review.outcome === "keep")!;
     await admin.mutation(api.admin.pruning.undoReview, { reviewId: kept._id });
 
-    expect(await t.run(async (ctx) => ctx.db.get(personal))).toMatchObject({ status: "private", reviewRevision: 3 });
+    expect(await t.run(async (ctx) => ctx.db.get(personal))).toMatchObject({ status: "pending", reviewRevision: 3 });
     expect(await fingerprintOf(t, personal)).toBeNull();
     expect(await t.run(async (ctx) => (await ctx.db.get(pruningId))?.status)).toBe("pending");
   });

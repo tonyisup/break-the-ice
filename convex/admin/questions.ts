@@ -1,3 +1,4 @@
+import { findSessionUser } from "../lib/users.js";
 import { ConvexError, v } from "convex/values";
 import { mutation, query, action, internalMutation, MutationCtx } from "../_generated/server.js";
 import type { Doc, Id } from "../_generated/dataModel.js";
@@ -5,7 +6,8 @@ import { ensureAdmin } from "../auth.js";
 import { internal } from "../_generated/api.js";
 
 import { fingerprintText } from "../lib/promptArchitecture.js";
-import { isPrivateUserQuestion, isQuestionPublic, isRetiredQuestion, isUnlistedAiQuestion } from "../lib/questionAccess.js";
+import { screenSubmission } from "../lib/personalQuestions.js";
+import { isPersonalDraft, isPrivateUserQuestion, isQuestionPublic, isRetiredQuestion, isUnlistedAiQuestion, isUserWrittenQuestion } from "../lib/questionAccess.js";
 import { resolveTaxonomySlug } from "../lib/taxonomyLookup.js";
 import { PENDING_QUEUE_LIMIT } from "../constants.js";
 import { recordReview, reviewReason, shownWording, syncReviewedEmbedding } from "../lib/questionReview.js";
@@ -33,7 +35,13 @@ export const getQuestions = query({
 			.query("questions")
 			.withIndex("by_creation_time")
 			.order("desc")
-			.filter((q) => q.neq(q.field("status"), "pending"))
+			.filter((q) => q.and(
+				q.neq(q.field("status"), "pending"),
+				q.or(
+					q.neq(q.field("status"), "private"),
+					q.and(q.eq(q.field("authorId"), undefined), q.eq(q.field("kind"), undefined)),
+				),
+			))
 			.take(100);
 	},
 });
@@ -116,13 +124,10 @@ export const generateUploadUrl = mutation({
 	returns: v.string(),
 	handler: async (ctx) => {
 		const identity = await ctx.auth.getUserIdentity();
-		if (!identity?.email) {
+		if (!identity) {
 			throw new Error("Not authenticated");
 		}
-		const user = await ctx.db
-			.query("users")
-			.withIndex("email", (q) => q.eq("email", identity.email))
-			.unique();
+		const user = await findSessionUser(ctx, identity);
 		if (!user?.isAdmin) {
 			throw new Error("Not an admin");
 		}
@@ -170,7 +175,7 @@ export const updateQuestion = mutation({
 	handler: async (ctx, args) => {
 		const reviewer = await ensureAdmin(ctx);
         const before = await ctx.db.get(args.id);
-        if (!before) throw new Error("Question not found");
+        if (!before || isPersonalDraft(before)) throw new Error("Question not found");
         const changesReviewedContent =
             (args.text !== undefined && args.text.trim() !== before.text) ||
             (args.status !== undefined && args.status !== before.status);
@@ -247,6 +252,11 @@ export const updateQuestion = mutation({
         // Only a library question keeps a fingerprint (see isPrivateUserQuestion). The questions
         // page resends the text with every status change, Mark Personal included.
         const after: Doc<"questions"> = { ...before, ...updateData };
+        // Also cover submissions waiting in the queue before screening was introduced.
+        if (isUserWrittenQuestion(after) && isQuestionPublic(after) &&
+            (!isQuestionPublic(before) || text !== undefined || tags !== undefined)) {
+            screenSubmission(shownWording(after) ?? "", after.tags);
+        }
         // The quality check's verdict is about the wording, style, tone and topic it read. Its
         // run keeps the record of what it said.
         if (before.qualityCheck && !sameJudgedSubject(before, after)) Object.assign(updateData, NO_VERDICT);
@@ -298,7 +308,7 @@ export const getQuestionById = query({
 	handler: async (ctx, args) => {
 		await ensureAdmin(ctx);
 		const question = await ctx.db.get(args.id);
-		if (!question) return null;
+		if (!question || isPersonalDraft(question)) return null;
 
 		const [styleDoc, toneDoc, topicDoc, imageUrl] = await Promise.all([
 			question.styleId ? ctx.db.get(question.styleId) : null,
@@ -406,6 +416,8 @@ export const deleteQuestion = mutation({
 	returns: v.null(),
 	handler: async (ctx, args) => {
 		await ensureAdmin(ctx);
+		const question = await ctx.db.get(args.id);
+		if (!question || isPersonalDraft(question)) throw new Error("Question not found");
 		await removeQuestionReferences(ctx, args.id);
 		await ctx.db.delete(args.id);
 		return null;
@@ -483,7 +495,7 @@ export const updateCategories = mutation({
 		for (const update of args.updates) {
 			try {
 				const question = await ctx.db.get(update.id);
-				if (!question) throw new Error("Question not found");
+				if (!question || isPersonalDraft(question)) throw new Error("Question not found");
 				let styleId: Id<"styles"> | undefined;
 				let toneId: Id<"tones"> | undefined;
 				if (update.style !== undefined) {
@@ -575,6 +587,7 @@ export const getPendingDuplicateDetections = query({
 				const questions = await Promise.all(
 					detection.questionIds.map(async (id) => {
 						const question = await ctx.db.get(id);
+						if (question && isPersonalDraft(question)) return "withdrawn" as const;
 						if (!question || isRetiredQuestion(question)) return null;
 
 						const [styleRaw, toneRaw] = await Promise.all([
@@ -606,8 +619,8 @@ export const getPendingDuplicateDetections = query({
 					})
 				);
 
-				const validQuestions = questions.filter((q): q is NonNullable<typeof q> => q !== null);
-
+				if (questions.includes("withdrawn")) return null;
+				const validQuestions = questions.filter(q => q !== null && q !== "withdrawn");
 				if (validQuestions.length < 2) return null;
 
 				return {
@@ -678,7 +691,7 @@ export const getCompletedDuplicateDetections = query({
 				const questions = await Promise.all(
 					detection.questionIds.map(async (id) => {
 						const question = await ctx.db.get(id);
-						if (!question) return null;
+						if (!question || isPersonalDraft(question)) return null;
 
 						let style = null;
 						let tone = null;
@@ -740,6 +753,11 @@ export const updateDuplicateDetectionStatus = mutation({
         if (!detection || detection.status !== "pending") throw new Error("Detection is no longer pending");
         const reason = reviewReason(args.rejectReason);
         const questions = await Promise.all(detection.questionIds.map(id => ctx.db.get(id)));
+        // A draft may have been withdrawn since the group was shown. Don't copy its
+        // new wording into the review history when dismissing the old group.
+        if (questions.some(question => question && isPersonalDraft(question))) {
+            throw new Error("Group membership is stale. Reload before reviewing.");
+        }
         await ctx.db.patch(detection._id, { status: "rejected", reviewedBy: reviewer.tokenIdentifier, reviewedAt: Date.now(), rejectReason: reason });
         await recordReview(ctx, questions.filter((q): q is Doc<"questions"> => q !== null), { reviewer: reviewer.tokenIdentifier, reason, outcome: "reject_duplicates", source: "duplicates", detectionId: detection._id, undoable: true });
         return null;
@@ -770,7 +788,7 @@ export const deleteDuplicateQuestions = mutation({
         const questions: Doc<"questions">[] = [];
         for (const id of group) {
             const question = await ctx.db.get(id);
-            if (!question || question.duplicateOf || isRetiredQuestion(question)) throw new Error("Group membership is stale; a question is missing or retired");
+            if (!question || isPersonalDraft(question) || question.duplicateOf || isRetiredQuestion(question)) throw new Error("Group membership is stale; a question is missing or retired");
             if (!args.expectedRevisions.some(item => item.questionId === id && item.revision === (question.reviewRevision ?? 0))) throw new Error("Question changed during review. Reload first.");
             questions.push(question);
         }

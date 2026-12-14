@@ -1,3 +1,4 @@
+import { isPersonalDraft } from "../lib/questionAccess.js";
 import { v } from "convex/values";
 import { action, mutation, query } from "../_generated/server.js";
 import { ensureAdmin } from "../auth.js";
@@ -160,7 +161,7 @@ export const getDeliveryHistory = query({
 					attemptCount: row.attemptCount,
 					error: row.error,
 					sentAt: row.sentAt,
-					questionText: question?.text ?? question?.customText,
+					questionText: question && !isPersonalDraft(question) ? question.text ?? question.customText : undefined,
 				};
 			}),
 		);

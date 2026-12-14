@@ -8,7 +8,7 @@ import { cosineSimilarity } from "../lib/embeddings.js";
 import schema from "../schema.js";
 import { editorialReason } from "../lib/questionReviewValidators.js";
 import { recordReview, reviewReason, shownWording, snapshot, syncReviewedEmbedding } from "../lib/questionReview.js";
-import { isPrivateUserQuestion, isQuestionPublic, isRetiredQuestion, isUserWrittenQuestion, normalizedRetirement } from "../lib/questionAccess.js";
+import { isPersonalDraft, isPrivateUserQuestion, isQuestionPublic, isRetiredQuestion, isUserWrittenQuestion, normalizedRetirement } from "../lib/questionAccess.js";
 import { NO_VERDICT } from "../lib/qualityCheck.js";
 
 // Shared return validators for type safety
@@ -279,7 +279,7 @@ export const savePruningTargets = internalMutation({
 	handler: async (ctx, args) => {
 		for (const target of args.targets) {
             const question = await ctx.db.get(target.questionId);
-            if (!question || isRetiredQuestion(question)) continue;
+            if (!question || isPersonalDraft(question) || isRetiredQuestion(question)) continue;
             const kept = await ctx.db.query("pruning").withIndex("by_questionId_and_status", q => q.eq("questionId", target.questionId).eq("status", "rejected")).order("desc").first();
             if (kept?.reviewedRevision === (question.reviewRevision ?? 0)) continue;
 			const existing = await ctx.db
@@ -322,7 +322,7 @@ export const getPendingTargets = query({
         const result: (Doc<"pruning"> & { question: Doc<"questions"> })[] = [];
         for await (const target of ctx.db.query("pruning").withIndex("by_status", q => q.eq("status", "pending"))) {
             const question = await ctx.db.get(target.questionId);
-            if (!question || isRetiredQuestion(question)) continue;
+            if (!question || isPersonalDraft(question) || isRetiredQuestion(question)) continue;
             result.push({ ...target, question });
             if (result.length >= limit) break;
         }
@@ -345,7 +345,7 @@ export const approvePruning = mutation({
 			throw new Error(`Pruning target is already ${target.status}`);
 		}
         const before = await ctx.db.get(target.questionId);
-        if (!before || before.duplicateOf || isRetiredQuestion(before)) throw new Error("Question is no longer available for review");
+        if (!before || isPersonalDraft(before) || before.duplicateOf || isRetiredQuestion(before)) throw new Error("Question is no longer available for review");
         if ((before.reviewRevision ?? 0) !== args.expectedRevision) throw new Error("Question changed during review. Reload first.");
 
 		await ctx.db.patch(target.questionId, {
@@ -387,7 +387,7 @@ export const rejectPruning = mutation({
 			throw new Error(`Pruning target is already ${target.status}`);
 		}
         const before = await ctx.db.get(target.questionId);
-        if (!before || before.duplicateOf || isRetiredQuestion(before)) throw new Error("Question is no longer available for review");
+        if (!before || isPersonalDraft(before) || before.duplicateOf || isRetiredQuestion(before)) throw new Error("Question is no longer available for review");
         if ((before.reviewRevision ?? 0) !== args.expectedRevision) throw new Error("Question changed during review. Reload first.");
 
 		await ctx.db.patch(args.pruningId, {
@@ -489,7 +489,7 @@ export const flagQuestion = mutation({
     if (!args.reasons.length) throw new Error("Select at least one editorial reason");
     const notes = reviewReason(args.notes);
     const question = await ctx.db.get(args.questionId);
-    if (!question || isRetiredQuestion(question)) throw new Error("Question is not available for review");
+    if (!question || isPersonalDraft(question) || isRetiredQuestion(question)) throw new Error("Question is not available for review");
     const pending = await ctx.db.query("pruning").withIndex("by_questionId_and_status", q => q.eq("questionId", args.questionId).eq("status", "pending")).first();
     const editorialReasons = [...new Set([...(pending?.editorialReasons ?? []), ...args.reasons])];
     const data = { editorialReasons, editorialNotes: notes, flaggedBy: reviewer.tokenIdentifier };

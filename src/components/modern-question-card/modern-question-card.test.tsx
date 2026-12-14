@@ -163,6 +163,23 @@ it("anchors the tone from the back of the card", () => {
   );
 });
 
+// Value: protects=only retired copies with a preserved public link can be shared;
+// fails_when=all pruned cards offer sharing or private wording loses its analytics masks;
+// why_new=the native sharing tests use a single public card;
+// seam=none; no_claim=live analytics delivery.
+it("masks a retired question and hides sharing unless its public duplicate link survives", () => {
+  const retired = { ...question, status: "pruned" as const, prunedAt: 1 };
+  const { unmount } = renderCard({ question: retired });
+  expect(screen.queryByRole("button", { name: "Share question" })).toBeNull();
+  expect(screen.getByRole("heading", { name: question.text })).toHaveClass("ph-no-capture", "ph-mask");
+  unmount();
+
+  renderCard({ question: {
+    ...retired, duplicateOf: "question2" as Doc<"questions">["_id"], duplicateWasPublic: true,
+  } });
+  expect(screen.getByRole("button", { name: "Share question" })).toBeEnabled();
+});
+
 it("copies the question URL when native sharing is unavailable", async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal("navigator", { clipboard: { writeText } });

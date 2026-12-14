@@ -4,7 +4,8 @@ import type { Doc } from "../_generated/dataModel.js";
 import { internal } from "../_generated/api.js";
 import { ensureAdmin } from "../auth.js";
 import { fingerprintText } from "../lib/promptArchitecture.js";
-import { isPrivateUserQuestion, isQuestionPublic } from "../lib/questionAccess.js";
+import { screenSubmission } from "../lib/personalQuestions.js";
+import { isPrivateUserQuestion, isQuestionPublic, isUserWrittenQuestion } from "../lib/questionAccess.js";
 import { recordReview, reviewReason, shownWording, syncReviewedEmbedding } from "../lib/questionReview.js";
 import { editorialReason, editorialReasonLabels } from "../lib/questionReviewValidators.js";
 import { NO_VERDICT, sameJudgedSubject } from "../lib/qualityCheck.js";
@@ -50,7 +51,9 @@ export const reviewPendingQuestions = mutation({
       if (expectedRevision !== (question.reviewRevision ?? 0)) {
         throw new Error("A selected question changed during review. Reload before saving.");
       }
-      if (!shownWording(question)?.trim()) throw new Error("A selected question has no text");
+      const wording = shownWording(question)?.trim();
+      if (!wording) throw new Error("A selected question has no text");
+      if (args.decision === "approve" && isUserWrittenQuestion(question)) screenSubmission(wording, question.tags);
       befores.push(question);
     }
 

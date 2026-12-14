@@ -932,6 +932,7 @@ test("getUserLikedAndPreferredEmbedding should ignore empty user embedding", asy
   const userId = await t.run(async (ctx) => {
     return await ctx.db.insert("users", {
       name: "Test User",
+      clerkId: "test-user-id",
       email: "test@example.com",
     });
   });

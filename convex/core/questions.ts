@@ -1,4 +1,5 @@
-import { v } from "convex/values";
+import { ConvexError, v, type ObjectType } from "convex/values";
+import { checkPersonalWrite } from "../lib/personalQuestions.js";
 import {
 	mutation,
 	query,
@@ -11,7 +12,7 @@ import { api, internal } from "../_generated/api.js";
 import { ensureAdmin } from "../auth.js";
 import { calculateAverageEmbedding } from "../lib/embeddings.js";
 import { fingerprintText } from "../lib/promptArchitecture.js";
-import { findCanonicalUser } from "../lib/users.js";
+import { findSessionUser } from "../lib/users.js";
 import { canReadQuestion, isQuestionPublic, isReadableByLink, isRetiredQuestion, withoutVerdict } from "../lib/questionAccess.js";
 import { resolveTaxonomySlug } from "../lib/taxonomyLookup.js";
 import { removeQuestionReferences } from "../lib/questionReferences.js";
@@ -21,66 +22,66 @@ import { requireQuestionText } from "../lib/questionText.js";
 import { normalizeQuestionTags } from "../lib/questionTags.js";
 import { shownWording, syncReviewedEmbedding } from "../lib/questionReview.js";
 import { ignoredWorkspaceArg } from "../lib/ignoredWorkspaceArg.js";
-import { ConvexError } from "convex/values";
 import { ERROR_CODES, ERROR_MESSAGES } from "../constants.js";
 
 const MAX_REMIX_QUESTION_CHARS = 1_000;
 
+const personalQuestionArgs = {
+	customText: v.string(),
+	isPublic: v.boolean(),
+	styleId: v.optional(v.id("styles")),
+	toneId: v.optional(v.id("tones")),
+	topicId: v.optional(v.id("topics")),
+	tags: v.optional(v.array(v.string())),
+	...ignoredWorkspaceArg,
+};
+
+async function createPersonalQuestion(ctx: MutationCtx, args: ObjectType<typeof personalQuestionArgs>) {
+	const identity = await ctx.auth.getUserIdentity();
+	if (!identity) {
+		throw new Error("You must be logged in to add a personal question.");
+	}
+	const user = await findSessionUser(ctx, identity);
+	if (!user) throw new Error("User not found.");
+
+	const { isPublic, styleId, toneId } = args;
+	if (args.customText.trim().length === 0) {
+		// do not save empty questions
+		return null;
+	}
+	const customText = requireQuestionText(args.customText);
+	const tags = normalizeQuestionTags(args.tags);
+	await checkPersonalWrite(ctx, user._id, { customText, tags, isPublic });
+
+	// Look up slugs for legacy support
+	const [styleDoc, toneDoc, topicDoc] = await Promise.all([
+		styleId ? ctx.db.get(styleId) : null,
+		toneId ? ctx.db.get(toneId) : null,
+		args.topicId ? ctx.db.get(args.topicId) : null,
+	]);
+
+	return await ctx.db.insert("questions", {
+		authorId: user._id,
+		customText,
+		status: isPublic ? "pending" : "private",
+		totalLikes: 0,
+		totalThumbsDown: 0,
+		totalShows: 0,
+		averageViewDuration: 0,
+		styleId,
+		style: styleDoc?.id,
+		toneId,
+		tone: toneDoc?.id,
+		topicId: args.topicId,
+		topic: topicDoc?.id,
+		tags,
+	});
+}
+
 export const addPersonalQuestion = mutation({
-	args: {
-		customText: v.string(),
-		isPublic: v.boolean(),
-		styleId: v.optional(v.id("styles")),
-		toneId: v.optional(v.id("tones")),
-		topicId: v.optional(v.id("topics")),
-		tags: v.optional(v.array(v.string())),
-		...ignoredWorkspaceArg,
-	},
+	args: personalQuestionArgs,
 	returns: v.union(v.id("questions"), v.null()),
-	handler: async (ctx, args) => {
-		const identity = await ctx.auth.getUserIdentity();
-		if (!identity) {
-			throw new Error("You must be logged in to add a personal question.");
-		}
-		const user = await findCanonicalUser(ctx, {
-			clerkId: identity.subject,
-			tokenIdentifier: identity.tokenIdentifier,
-			email: identity.email,
-		});
-		if (!user) throw new Error("User not found.");
-
-		const { isPublic, styleId, toneId } = args;
-		if (args.customText.trim().length === 0) {
-			// do not save empty questions
-			return null;
-		}
-		const customText = requireQuestionText(args.customText);
-		const tags = normalizeQuestionTags(args.tags);
-
-		// Look up slugs for legacy support
-		const [styleDoc, toneDoc, topicDoc] = await Promise.all([
-			styleId ? ctx.db.get(styleId) : null,
-			toneId ? ctx.db.get(toneId) : null,
-			args.topicId ? ctx.db.get(args.topicId) : null,
-		]);
-
-		return await ctx.db.insert("questions", {
-			authorId: user._id,
-			customText,
-			status: isPublic ? "pending" : "private",
-			totalLikes: 0,
-			totalThumbsDown: 0,
-			totalShows: 0,
-			averageViewDuration: 0,
-			styleId,
-			style: styleDoc?.id,
-			toneId,
-			tone: toneDoc?.id,
-			topicId: args.topicId,
-			topic: topicDoc?.id,
-			tags,
-		});
-	},
+	handler: createPersonalQuestion,
 });
 
 function mulberry32(a: number) {
@@ -269,11 +270,7 @@ export const recordAnalytics = mutation({
 
 		const identity = await ctx.auth.getUserIdentity();
 		const user = identity
-			? await findCanonicalUser(ctx, {
-				clerkId: identity.subject,
-				tokenIdentifier: identity.tokenIdentifier,
-				email: identity.email,
-			})
+			? await findSessionUser(ctx, identity)
 			: null;
 		const userId = user?._id ?? null;
 
@@ -412,11 +409,7 @@ export const getQuestionsByIds = query({
 
 		const identity = await ctx.auth.getUserIdentity();
 		const user = identity
-			? await findCanonicalUser(ctx, {
-				clerkId: identity.subject,
-				tokenIdentifier: identity.tokenIdentifier,
-				email: identity.email,
-			})
+			? await findSessionUser(ctx, identity)
 			: null;
 
 		const questions = await Promise.all(
@@ -441,10 +434,7 @@ export const getUserLikedAndPreferredEmbedding = query({
 		if (!identity) {
 			return [];
 		}
-		const user = await ctx.db
-			.query("users")
-			.withIndex("email", (q) => q.eq("email", identity.email))
-			.unique();
+		const user = await findSessionUser(ctx, identity);
 		if (!user) {
 			return [];
 		}
@@ -485,10 +475,7 @@ export const getCustomQuestions = query({
 		if (!userIdentity) {
 			return [];
 		}
-		const user = await ctx.db
-			.query("users")
-			.withIndex("email", (q) => q.eq("email", userIdentity.email))
-			.unique();
+		const user = await findSessionUser(ctx, userIdentity);
 		if (!user) {
 			return [];
 		}
@@ -509,11 +496,7 @@ export const getLikedQuestions = query({
 			return [];
 		}
 
-		const user = await findCanonicalUser(ctx, {
-			clerkId: identity.subject,
-			tokenIdentifier: identity.tokenIdentifier,
-			email: identity.email,
-		});
+		const user = await findSessionUser(ctx, identity);
 
 		if (!user) {
 			return [];
@@ -557,11 +540,7 @@ export const getQuestionById = query({
 			if (!question) return null;
 			const identity = await ctx.auth.getUserIdentity();
 			const user = identity
-				? await findCanonicalUser(ctx, {
-					clerkId: identity.subject,
-					tokenIdentifier: identity.tokenIdentifier,
-					email: identity.email,
-				})
+				? await findSessionUser(ctx, identity)
 				: null;
 			return (await canReadQuestion(ctx, question, user?._id)) ? withoutVerdict(question) : null;
 		} catch {
@@ -629,7 +608,7 @@ export const getQuestionForOgImage = query({
 				: undefined;
 
 		return {
-			text: question.text || question.customText,
+			text: shownWording(question),
 			styleName: styleDoc?.name || "General",
 			styleColor: styleDoc?.color || "#000000",
 			styleIcon: styleDoc?.icon || "CircleQuestionMark",
@@ -737,36 +716,7 @@ export const addCustomQuestion = mutation({
 		isPublic: v.boolean(),
 		...ignoredWorkspaceArg,
 	},
-	handler: async (ctx, args) => {
-		const identity = await ctx.auth.getUserIdentity();
-		if (!identity) {
-			throw new Error("You must be logged in to add a custom question.");
-		}
-
-		const user = await ctx.db
-			.query("users")
-			.withIndex("email", (q) => q.eq("email", identity.email))
-			.unique();
-
-		if (!user) {
-			throw new Error("User not found.");
-		}
-
-		const { isPublic } = args;
-		if (args.customText.trim().length === 0) {
-			return;
-		}
-		const customText = requireQuestionText(args.customText);
-		return await ctx.db.insert("questions", {
-			authorId: user._id,
-			customText,
-			status: isPublic ? "pending" : "private",
-			totalLikes: 0,
-			totalThumbsDown: 0,
-			totalShows: 0,
-			averageViewDuration: 0,
-		});
-	},
+	handler: createPersonalQuestion,
 });
 
 // Remix a question for a regular user (returns the remixed text, does NOT modify the original)
@@ -783,7 +733,7 @@ export const remixQuestionForUser = action({
 		if (!identity) {
 			throw new Error("You must be logged in to remix a question.");
 		}
-		// Same user lookup as getQuestionById below, so usage and visibility agree on who is asking.
+		// The visibility check below additionally requires a linked account for private questions.
 		const user = await ctx.runQuery(api.core.users.getCurrentUser, {});
 
 		if (!user) {
@@ -894,10 +844,7 @@ export const updatePersonalQuestion = mutation({
 		if (!identity) {
 			throw new Error("You must be logged in to update a personal question.");
 		}
-		const user = await ctx.db
-			.query("users")
-			.withIndex("email", (q) => q.eq("email", identity.email))
-			.unique();
+		const user = await findSessionUser(ctx, identity);
 		if (!user) {
 			throw new Error("User not found.");
 		}
@@ -912,6 +859,7 @@ export const updatePersonalQuestion = mutation({
 		await assertNoMergedCopies(ctx, question);
 		const customText = requireQuestionText(args.customText);
 		const tags = normalizeQuestionTags(args.tags);
+		await checkPersonalWrite(ctx, user._id, { customText, tags, isPublic: args.isPublic, question });
 		// Look up slugs for legacy support
 		const [styleDoc, toneDoc, topicDoc] = await Promise.all([
 			args.styleId ? ctx.db.get(args.styleId) : null,
@@ -967,10 +915,7 @@ export const deletePersonalQuestion = mutation({
 		if (!identity) {
 			throw new Error("You must be logged in to delete a question.");
 		}
-		const user = await ctx.db
-			.query("users")
-			.withIndex("email", (q) => q.eq("email", identity.email))
-			.unique();
+		const user = await findSessionUser(ctx, identity);
 		if (!user) {
 			throw new Error("User not found.");
 		}
@@ -997,10 +942,7 @@ export const makeQuestionPublic = mutation({
 		if (!identity) {
 			throw new Error("You must be logged in to update a question.");
 		}
-		const user = await ctx.db
-			.query("users")
-			.withIndex("email", (q) => q.eq("email", identity.email))
-			.unique();
+		const user = await findSessionUser(ctx, identity);
 		if (!user) {
 			throw new Error("User not found.");
 		}
@@ -1016,6 +958,12 @@ export const makeQuestionPublic = mutation({
 		if (question.status !== "private") {
 			throw new Error("Only private questions can be made public.");
 		}
+		await checkPersonalWrite(ctx, user._id, {
+			customText: requireQuestionText(question.customText ?? question.text ?? ""),
+			tags: question.tags,
+			isPublic: true,
+			question,
+		});
 		await ctx.db.patch(args.questionId, {
 			status: "pending",
 			reviewRevision: (question.reviewRevision ?? 0) + 1,

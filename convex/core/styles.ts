@@ -1,3 +1,4 @@
+import { findSessionUser } from "../lib/users.js";
 import { v } from "convex/values";
 import { query, QueryCtx } from "../_generated/server.js";
 import type { Doc } from "../_generated/dataModel.js";
@@ -204,10 +205,7 @@ export const getRandomStyleForUser = query({
       throw new Error("Not authenticated");
     }
 
-    const user = await ctx.db
-      .query("users")
-      .withIndex("email", (q) => q.eq("email", identity.email))
-      .unique();
+    const user = await findSessionUser(ctx, identity);
     if (!user) {
       throw new Error("User not found");
     }

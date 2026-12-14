@@ -1,3 +1,4 @@
+import { isQuestionPublic } from "../../../convex/lib/questionAccess";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Heart, Share2, ThumbsDown, TrashIcon } from "@/components/ui/icons/icons";
 import { Lock, Sparkles } from "lucide-react";
@@ -440,7 +441,7 @@ const QuestionContent = ({
     onToggleHidden?.();
   };
 
-  const isShareable = question.status !== "private" && question.status !== "pending";
+  const isShareable = isQuestionPublic(question);
   const styleSlug = typeof question.style === "string" ? question.style.trim() : "";
   const toneSlug = typeof question.tone === "string" ? question.tone.trim() : "";
   const hasStyle = !!style || styleSlug.length > 0;
@@ -523,6 +524,7 @@ const QuestionContent = ({
           <h2
             className={cn(
               questionSizeClass,
+              !isShareable && "ph-no-capture ph-mask",
               "font-bold tracking-[-0.02em] leading-[1.32] text-balance text-card-foreground",
             )}
           >

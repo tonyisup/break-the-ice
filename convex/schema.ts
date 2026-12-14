@@ -343,6 +343,7 @@ export default defineSchema({
     .index("by_duplicateOf", ["duplicateOf"])
     .index("by_generationRun", ["generationRunId"])
     .index("by_author", ["authorId", "status"])
+    .index("by_author_created", ["authorId"])
     .index("by_prunedAt_status_text", ["prunedAt", "status", "text"])
     .index("by_poolDate_and_poolStatus", ["poolDate", "poolStatus"]),
   tags: defineTable({
