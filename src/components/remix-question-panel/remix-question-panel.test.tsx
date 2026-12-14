@@ -126,6 +126,25 @@ describe("RemixQuestionPanel remix errors", () => {
 });
 
 describe("RemixQuestionPanel first remix", () => {
+  it.each([
+    [ERROR_CODES.QUESTION_RATE_LIMITED, ERROR_MESSAGES.QUESTION_CREATE_LIMIT],
+    [ERROR_CODES.QUESTION_DUPLICATE, ERROR_MESSAGES.QUESTION_DUPLICATE],
+  ])("keeps a paid remix editable after %s and retries only the save", async (code, message) => {
+    const { add, update } = mockMutations();
+    add.mockRejectedValueOnce(new ConvexError({ code, message })).mockResolvedValueOnce("q-retry");
+    const remix = vi.fn().mockResolvedValue("A new question?");
+    const { onOpenChange } = renderPanel(remix);
+    fireEvent.click(screen.getByRole("button", { name: "Remix" }));
+    const field = await screen.findByDisplayValue("A new question?");
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining(message));
+    fireEvent.change(field, { target: { value: "A revised question?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ customText: "A revised question?", isPublic: false }));
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ questionId: "q-retry", customText: "A revised question?" }));
+    expect(remix).toHaveBeenCalledTimes(1);
+  });
+
   it("does not show a first remix the server refuses to save, and lets the person remix again", async () => {
     addPersonalQuestion.mockRejectedValueOnce(
       new ConvexError({ code: ERROR_CODES.QUESTION_TEXT_TOO_LONG, message: ERROR_MESSAGES.QUESTION_TEXT_TOO_LONG }),

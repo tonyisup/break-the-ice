@@ -197,7 +197,7 @@ export function RemixQuestionPanel({
   const [isPublic, setIsPublic] = useState(false);
   const [tagInput, setTagInput] = useState("");
   const [tags, setTags] = useState<string[]>([]);
-  const [, setSaveFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
   // A remix refused because today's free budget is paused: a person with no credits can buy a
   // pack and go on, since credits are spent while the free budget is paused.
   const [budgetPaused, setBudgetPaused] = useState(false);
@@ -297,6 +297,7 @@ export function RemixQuestionPanel({
   }, [remixState, selectedStyleId, styleId, selectedToneId, toneId, tags, question?.tags]);
 
   const handleOpenChange = (open: boolean) => {
+    if (saving) return;
     if (!open && (hasChanges || remixState === "remixing") && remixState !== "idle") {
       if (remixState === "remixing") {
         toast.warning("Please wait for the remix to finish or cancel it.", {
@@ -325,7 +326,6 @@ export function RemixQuestionPanel({
     setTags([]);
     setSelectedStyleId(styleId);
     setSelectedToneId(toneId);
-    setSaveFailed(false);
     setBudgetPaused(false);
     setFocusedSuggestionIndex(-1);
     setShowTagList(false);
@@ -367,9 +367,9 @@ export function RemixQuestionPanel({
     const requestId = ++remixRequestIdRef.current;
     const isStale = () => remixRequestIdRef.current !== requestId;
     setRemixState("remixing");
-    setSaveFailed(false);
+    let text: string | undefined;
     try {
-      const text = await remixQuestion({
+      text = await remixQuestion({
         questionId: question._id,
         styleId: selectedStyleId,
         toneId: selectedToneId,
@@ -426,8 +426,16 @@ export function RemixQuestionPanel({
           : error instanceof Error
             ? error.message
             : String(error);
+      // Generation already used the allowance. Let the user edit and retry the
+      // draft without paying for another generation.
+      if (text && (errorData?.code === ERROR_CODES.QUESTION_RATE_LIMITED ||
+          errorData?.code === ERROR_CODES.QUESTION_DUPLICATE)) {
+        setRemixedText(text);
+        setRemixState("remixed");
+        toast.error(`Remix ready but unsaved. ${message}`);
+        return;
+      }
       toast.error(`Remix failed: ${message}`);
-      setSaveFailed(true);
       setRemixState(remixedText ? "remixed" : "idle");
     }
   };
@@ -439,23 +447,29 @@ export function RemixQuestionPanel({
   };
 
   const handleSave = async () => {
-    if (!newQuestionId) return;
+    if (saving) return;
     if (!remixedText.trim()) {
       toast.error(ERROR_MESSAGES.QUESTION_TEXT_REQUIRED);
       return;
     }
+    setSaving(true);
     try {
-      const updatedQuestion = await updatePersonalQuestion({
-        questionId: newQuestionId,
+      const fields = {
         customText: remixedText,
-        isPublic,
         styleId: selectedStyleId,
         toneId: selectedToneId,
         topicId: question.topicId,
         tags,
-      });
+      };
+      let questionId = newQuestionId;
+      if (!questionId) {
+        questionId = await addPersonalQuestion({ ...fields, isPublic: false });
+        if (!questionId) throw new Error(ERROR_MESSAGES.QUESTION_TEXT_REQUIRED);
+        setNewQuestionId(questionId);
+      }
+      const updatedQuestion = await updatePersonalQuestion({ ...fields, questionId, isPublic });
       if (updatedQuestion && onRemixed) {
-        onRemixed(question, updatedQuestion as Doc<"questions">);
+        onRemixed(question, updatedQuestion);
       }
       toast.success(
         isPublic
@@ -470,6 +484,8 @@ export function RemixQuestionPanel({
           ? dataMessage
           : "Failed to save remixed question.",
       );
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -588,7 +604,7 @@ export function RemixQuestionPanel({
           <p className="mb-1 text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
             Original
           </p>
-          <p className="text-sm font-semibold leading-snug text-foreground">
+          <p className="ph-no-capture ph-mask text-sm font-semibold leading-snug text-foreground">
             {questionText}
           </p>
           {(questionStyle || questionTone) && (
@@ -647,8 +663,12 @@ export function RemixQuestionPanel({
               onChange={(event) => setRemixedText(event.target.value)}
               maxLength={MAX_QUESTION_TEXT_LENGTH}
               rows={3}
-              className="w-full resize-y rounded-xl border border-input bg-background p-2.5 text-sm font-medium text-foreground outline-none focus:ring-2 focus:ring-ring"
+              aria-describedby={`${remixedTextId}-privacy`}
+              className="ph-no-capture ph-mask w-full resize-y rounded-xl border border-input bg-background p-2.5 text-sm font-medium text-foreground outline-none focus:ring-2 focus:ring-ring"
             />
+            <p id={`${remixedTextId}-privacy`} className="mt-1 text-xs text-muted-foreground">
+              Avoid sensitive personal information in your question and tags.
+            </p>
           </div>
         )}
 
@@ -818,7 +838,7 @@ export function RemixQuestionPanel({
             <div className="flex gap-2">
               <Button
                 variant="ghost"
-                onClick={handleDiscard}
+                onClick={() => void handleDiscard()}
                 className="flex-1 text-destructive hover:bg-destructive/10 hover:text-destructive"
               >
                 Discard and close
@@ -848,7 +868,7 @@ export function RemixQuestionPanel({
           <>
             <Button
               ref={remixButtonRef}
-              onClick={handleRemix}
+              onClick={() => void handleRemix()}
               className="gap-2 rounded-full"
               disabled={currentUser?.isAiLimitReached}
             >
@@ -880,22 +900,23 @@ export function RemixQuestionPanel({
 
         {remixState === "remixed" && (
           <>
-            <Button ref={saveButtonRef} onClick={handleSave} className="gap-2 rounded-full">
+            <Button ref={saveButtonRef} disabled={saving} onClick={() => void handleSave()} className="gap-2 rounded-full">
               <Save className="size-4" />
               Save
             </Button>
             <Button
               variant="outline"
-              onClick={handleRemix}
+              onClick={() => void handleRemix()}
               className="gap-2 rounded-full"
-              disabled={currentUser?.isAiLimitReached}
+              disabled={saving || currentUser?.isAiLimitReached}
             >
               <RotateCcw className="size-4" />
               Remix Again
             </Button>
             <Button
               variant="ghost"
-              onClick={handleDiscard}
+              disabled={saving}
+              onClick={() => void handleDiscard()}
               className="gap-2 rounded-full text-destructive hover:bg-destructive/10 hover:text-destructive"
             >
               <Trash2 className="size-4" />

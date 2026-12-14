@@ -37,7 +37,7 @@ describe("AddPersonalQuestionDialog input validation", () => {
     const { onOpenChange, questionInput } = submitQuestion("What did you learn this week?");
 
     expect(questionInput).toHaveAttribute("maxlength", String(MAX_QUESTION_TEXT_LENGTH));
-    expect(questionInput).toHaveAccessibleDescription(`29/${MAX_QUESTION_TEXT_LENGTH} characters`);
+    expect(questionInput).toHaveAccessibleDescription(expect.stringContaining(`29/${MAX_QUESTION_TEXT_LENGTH} characters`));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(ERROR_MESSAGES.QUESTION_TEXT_TOO_LONG));
     expect(addPersonalQuestion).toHaveBeenCalledWith({
       customText: "What did you learn this week?",
@@ -46,6 +46,24 @@ describe("AddPersonalQuestionDialog input validation", () => {
     expect(toast.success).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
     expect(questionInput).toHaveValue("What did you learn this week?");
+  });
+
+  it.each(["submit", "cancel"])("starts a fresh private draft after %s", async (action) => {
+    addPersonalQuestion.mockResolvedValue("q1");
+    const onOpenChange = vi.fn();
+    const dialog = (open: boolean) => <AddPersonalQuestionDialog isOpen={open} onOpenChange={onOpenChange} />;
+    const { rerender } = render(dialog(true));
+    const input = screen.getByLabelText("Your Question");
+    expect(input).toHaveAccessibleDescription(/Avoid sensitive personal information/);
+    fireEvent.change(input, { target: { value: "First question?" } });
+    fireEvent.click(screen.getByRole("switch"));
+    fireEvent.click(screen.getByRole("button", { name: action === "submit" ? "Submit for Review" : "Cancel" }));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    rerender(dialog(false));
+    rerender(dialog(true));
+    expect(screen.getByLabelText("Your Question")).toHaveValue("");
+    expect(screen.getByRole("switch")).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Add to My questions" })).toBeEnabled();
   });
 
   it("asks for a question instead of sending blank text", () => {

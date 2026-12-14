@@ -29,13 +29,22 @@ export function AddPersonalQuestionDialog({
 }: AddPersonalQuestionDialogProps) {
   const [questionText, setQuestionText] = useState("");
   const [isPublic, setIsPublic] = useState(false);
+  const [saving, setSaving] = useState(false);
   const addPersonalQuestion = useMutation(api.core.questions.addPersonalQuestion);
 
+  const close = () => {
+    setQuestionText("");
+    setIsPublic(false);
+    onOpenChange(false);
+  };
+
   const handleSubmit = async () => {
+    if (saving) return;
     if (questionText.trim() === "") {
       toast.error(ERROR_MESSAGES.QUESTION_TEXT_REQUIRED);
       return;
     }
+    setSaving(true);
     try {
       await addPersonalQuestion({
         customText: questionText,
@@ -46,17 +55,17 @@ export function AddPersonalQuestionDialog({
       } else {
         toast.success("Personal question added to My questions!");
       }
-      setQuestionText("");
-      onOpenChange(false);
+      close();
     } catch (error) {
       const dataMessage = convexErrorData(error)?.message;
       toast.error(typeof dataMessage === "string" ? dataMessage : "Failed to add personal question.");
-      console.error(error);
+    } finally {
+      setSaving(false);
     }
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={onOpenChange}>
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open && !saving) close(); }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Add a New Personal Question</DialogTitle>
@@ -69,18 +78,23 @@ export function AddPersonalQuestionDialog({
             <Label htmlFor="dialog-question">Your Question</Label>
             <Textarea
               id="dialog-question"
+              disabled={saving}
               value={questionText}
               maxLength={MAX_QUESTION_TEXT_LENGTH}
-              aria-describedby="dialog-question-length"
+              aria-describedby="dialog-question-length dialog-question-privacy"
               onChange={(e) => setQuestionText(e.target.value)}
               placeholder="Enter your question here..."
-              className="min-h-[120px]"
+              className="min-h-[120px] ph-no-capture ph-mask"
             />
+            <p id="dialog-question-privacy" className="text-xs text-muted-foreground">
+              Avoid sensitive personal information. We review public submissions before publishing them.
+            </p>
             <QuestionLengthCounter id="dialog-question-length" length={questionText.length} />
           </div>
           <div className="flex items-center space-x-3 p-3 bg-gray-50 dark:bg-gray-900/50 rounded-lg border dark:border-gray-800">
             <Switch
               id="dialog-public-toggle"
+              disabled={saving}
               checked={isPublic}
               onCheckedChange={setIsPublic}
             />
@@ -97,8 +111,8 @@ export function AddPersonalQuestionDialog({
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" className="min-h-11" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button variant="opaque" className="min-h-11" onClick={handleSubmit}>{isPublic ? "Submit for Review" : "Add to My questions"}</Button>
+          <Button variant="outline" className="min-h-11" disabled={saving} onClick={close}>Cancel</Button>
+          <Button variant="opaque" className="min-h-11" disabled={saving} onClick={() => void handleSubmit()}>{isPublic ? "Submit for Review" : "Add to My questions"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
