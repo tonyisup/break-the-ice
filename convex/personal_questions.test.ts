@@ -254,6 +254,20 @@ test("public tags are screened and duplicate checks are normalized and scoped to
   await author.mutation(questions.updatePersonalQuestion, { questionId: id, customText, isPublic: true });
 });
 
+test("withdrawing a question with unchanged wording is allowed despite an existing duplicate", async () => {
+  const { t, author, authorId, id } = await setup();
+  // An older duplicate can exist from before the check, or from a merge left unresolved.
+  await t.run(async ctx => {
+    const { _id, _creationTime, ...row } = (await ctx.db.get(id))!;
+    await ctx.db.insert("questions", { ...row, authorId, customText: "original wording?" });
+  });
+  await t.run(ctx => ctx.db.patch(id, { status: "pending" }));
+  await author.mutation(questions.updatePersonalQuestion, { questionId: id, customText: "Original wording?", isPublic: false });
+  expect(await t.run(ctx => ctx.db.get(id))).toMatchObject({ status: "private" });
+  await expect(author.mutation(questions.updatePersonalQuestion, { questionId: id, customText: "Original wording?", isPublic: true }))
+    .rejects.toThrow(ERROR_MESSAGES.QUESTION_DUPLICATE);
+});
+
 test("creation limits span both entry points and survive deletion, then reset", async () => {
   const { author, other, id } = await setup();
   await author.mutation(questions.deletePersonalQuestion, { questionId: id });

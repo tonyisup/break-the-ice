@@ -838,6 +838,7 @@ export function RemixQuestionPanel({
             <div className="flex gap-2">
               <Button
                 variant="ghost"
+                disabled={saving}
                 onClick={() => void handleDiscard()}
                 className="flex-1 text-destructive hover:bg-destructive/10 hover:text-destructive"
               >

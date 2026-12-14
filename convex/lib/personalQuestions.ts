@@ -63,7 +63,10 @@ export async function checkPersonalWrite(
     .withIndex("by_author_created", q => q.eq("authorId", authorId))
     .order("desc").take(100);
   const key = normalized(customText);
-  if (recent.some(row => row._id !== question?._id && row.customText && normalized(row.customText) === key)) {
+  // Withdrawing a question without changing its wording adds no new duplicate, so it is
+  // always allowed, even when an older question already shares the wording.
+  const unchangedWithdrawal = !isPublic && !!question?.customText && normalized(question.customText) === key;
+  if (!unchangedWithdrawal && recent.some(row => row._id !== question?._id && row.customText && normalized(row.customText) === key)) {
     throw new ConvexError({ code: ERROR_CODES.QUESTION_DUPLICATE, message: ERROR_MESSAGES.QUESTION_DUPLICATE });
   }
 }

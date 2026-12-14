@@ -225,6 +225,29 @@ describe("RemixQuestionPanel save errors", () => {
   });
 });
 
+describe("RemixQuestionPanel discard while saving", () => {
+  it("disables both discard actions while a save is pending, so neither can delete the saving question", async () => {
+    const mutations = mockMutations();
+    mutations.add.mockResolvedValue("q-new");
+    const save = deferred<null>();
+    mutations.update.mockReturnValue(save.promise);
+    renderPanel(vi.fn().mockResolvedValue("What is your favorite late-night snack?"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Remix" }));
+    await screen.findByRole("button", { name: "Save" });
+    fireEvent.click(screen.getByRole("button", { name: "Close remix" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(screen.getByRole("button", { name: "Discard and close" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Discard" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Discard and close" }));
+    expect(mutations.remove).not.toHaveBeenCalled();
+
+    save.resolve(null);
+    await flush();
+  });
+});
+
 describe("RemixQuestionPanel cancel remix", () => {
   it("saves nothing when the person cancels a remix and closes the drawer", async () => {
     const mutations = mockMutations();
