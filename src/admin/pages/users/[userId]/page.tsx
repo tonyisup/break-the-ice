@@ -11,10 +11,11 @@ import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { ChevronLeft, Save, Loader2, UserCircle, Mail, Search, Filter, X } from "lucide-react"
+import { ChevronLeft, Save, Loader2, UserCircle, Mail, Search, Filter, X, Coins, Receipt, History } from "lucide-react"
 import { Link, useParams } from "react-router-dom"
 import { useState, useEffect } from "react"
 import { toast } from "sonner"
+import { formatCents, LEDGER_REASON_LABELS, PURCHASE_STATUS_META } from "../../../lib/creditFormat"
 
 interface PreferenceItem {
     _id: string;
@@ -74,22 +75,27 @@ export default function UserDetailsPage() {
 
     // Queries
     const user = useQuery(api.admin.users.getUser, userIdTyped ? { userId: userIdTyped } : "skip")
+    const userCredits = useQuery(api.admin.users.getUserCredits, userIdTyped ? { userId: userIdTyped } : "skip")
     const styles = useQuery(api.admin.users.getUserStyles, userIdTyped ? { userId: userIdTyped } : "skip")
     const tones = useQuery(api.admin.users.getUserTones, userIdTyped ? { userId: userIdTyped } : "skip")
     const questions = useQuery(api.admin.users.getUserQuestions, userIdTyped ? { userId: userIdTyped } : "skip")
 
     const updateUser = useMutation(api.admin.users.updateUser)
+    const grantPurchase = useMutation(api.admin.credits.grantPurchase)
 
     // State for editing
     const [aiUsage, setAiUsage] = useState(0)
+    const [aiCredits, setAiCredits] = useState(0)
     const [isSubscribed, setIsSubscribed] = useState(false)
     const [isSaving, setIsSaving] = useState(false)
+    const [grantingPurchaseId, setGrantingPurchaseId] = useState<string | null>(null)
     const [searchTerm, setSearchTerm] = useState("")
     const [filterStatus, setFilterStatus] = useState<string>("all")
 
     useEffect(() => {
         if (user) {
             setAiUsage(user.aiUsage?.count ?? 0)
+            setAiCredits(user.aiCredits ?? 0)
             setIsSubscribed(user.newsletterSubscriptionStatus === "subscribed")
         }
     }, [user])
@@ -112,6 +118,7 @@ export default function UserDetailsPage() {
             await updateUser({
                 userId: userIdTyped,
                 aiUsageCount: aiUsage,
+                aiCredits,
                 newsletterSubscriptionStatus: isSubscribed ? "subscribed" : "unsubscribed",
                 confirmSubscribe: prompt ? true : undefined,
             })
@@ -120,6 +127,19 @@ export default function UserDetailsPage() {
             toast.error("Failed to update user")
         } finally {
             setIsSaving(false)
+        }
+    }
+
+    const handleGrantPurchase = async (purchaseId: Id<"creditPurchases">) => {
+        if (!confirm("Grant the credit pack for this purchase?")) return
+        setGrantingPurchaseId(purchaseId)
+        try {
+            const result = await grantPurchase({ purchaseId })
+            toast.success(`Granted ${result.credits} credits`)
+        } catch (error: any) {
+            toast.error(error?.message || "Failed to grant purchase")
+        } finally {
+            setGrantingPurchaseId(null)
         }
     }
 
@@ -179,8 +199,9 @@ export default function UserDetailsPage() {
             </div>
 
             <Tabs defaultValue="overview" className="w-full">
-                <TabsList className="grid w-full grid-cols-4 max-w-[600px]">
+                <TabsList className="grid w-full grid-cols-5 max-w-[750px]">
                     <TabsTrigger value="overview">Overview</TabsTrigger>
+                    <TabsTrigger value="credits">Credits</TabsTrigger>
                     <TabsTrigger value="styles">Styles</TabsTrigger>
                     <TabsTrigger value="tones">Tones</TabsTrigger>
                     <TabsTrigger value="questions">Questions</TabsTrigger>
@@ -220,6 +241,13 @@ export default function UserDetailsPage() {
                                             </Badge>
                                         </div>
                                     </div>
+                                    <div className="grid grid-cols-3 gap-4 border-b pb-2">
+                                        <div className="font-medium text-muted-foreground">AI Credits</div>
+                                        <div className="col-span-2 flex items-center gap-1.5 font-mono tabular-nums">
+                                            <Coins className="size-3.5 text-emerald-600" />
+                                            <span>{user.aiCredits ?? 0}</span>
+                                        </div>
+                                    </div>
                                 </div>
                             </CardContent>
                         </Card>
@@ -242,7 +270,7 @@ export default function UserDetailsPage() {
 
                                 <div className="space-y-2 border p-3 rounded-lg">
                                     <div className="flex justify-between items-center mb-2">
-                                        <Label className="text-base">AI Usage Count</Label>
+                                        <Label htmlFor="aiUsageInput" className="text-base">AI Usage Count</Label>
                                         {user.aiUsage?.cycleStart && (
                                             <span className="text-xs text-muted-foreground">
                                                 Resets: {new Date(user.aiUsage.cycleStart).toLocaleDateString()}
@@ -251,9 +279,30 @@ export default function UserDetailsPage() {
                                     </div>
                                     <div className="flex gap-2">
                                         <Input
+                                            id="aiUsageInput"
                                             type="number"
+                                            min={0}
                                             value={aiUsage}
                                             onChange={(e) => setAiUsage(Math.max(0, parseInt(e.target.value) || 0))}
+                                            className="font-mono"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="space-y-2 border p-3 rounded-lg">
+                                    <div className="flex justify-between items-center mb-2">
+                                        <Label htmlFor="aiCreditsInput" className="text-base">AI Credits</Label>
+                                        <span className="text-xs text-muted-foreground">
+                                            Logged in credit ledger
+                                        </span>
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <Input
+                                            id="aiCreditsInput"
+                                            type="number"
+                                            min={0}
+                                            value={aiCredits}
+                                            onChange={(e) => setAiCredits(Math.max(0, parseInt(e.target.value) || 0))}
                                             className="font-mono"
                                         />
                                     </div>
@@ -275,6 +324,159 @@ export default function UserDetailsPage() {
                             </CardContent>
                         </Card>
                     </div>
+                </TabsContent>
+
+                <TabsContent value="credits" className="space-y-6 mt-6">
+                    {!userCredits ? (
+                        <div className="flex justify-center p-8">
+                            <Loader2 className="animate-spin text-muted-foreground h-8 w-8" />
+                        </div>
+                    ) : (
+                        <>
+                            <Card>
+                                <CardHeader className="pb-3">
+                                    <div className="flex items-center justify-between">
+                                        <div>
+                                            <CardTitle className="flex items-center gap-2">
+                                                <Receipt className="size-4 text-primary" />
+                                                Purchases
+                                            </CardTitle>
+                                            <CardDescription>Stripe credit pack purchases for this user.</CardDescription>
+                                        </div>
+                                        <div className="flex items-center gap-2 text-sm font-medium bg-muted px-3 py-1.5 rounded-md tabular-nums">
+                                            <Coins className="size-4 text-emerald-600" />
+                                            Balance: {userCredits.balance}
+                                        </div>
+                                    </div>
+                                </CardHeader>
+                                <CardContent>
+                                    {userCredits.purchases.length === 0 ? (
+                                        <div className="text-muted-foreground text-center py-8 border rounded-lg border-dashed">
+                                            No credit purchases recorded.
+                                        </div>
+                                    ) : (
+                                        <div className="overflow-x-auto rounded-lg border">
+                                            <table className="w-full text-sm text-left">
+                                                <thead className="bg-muted/50 border-b text-muted-foreground font-medium uppercase text-xs tracking-wider">
+                                                    <tr>
+                                                        <th className="px-4 py-3">Date</th>
+                                                        <th className="px-4 py-3">Status</th>
+                                                        <th className="px-4 py-3">Credits</th>
+                                                        <th className="px-4 py-3">Amount</th>
+                                                        <th className="px-4 py-3">Details</th>
+                                                        <th className="px-4 py-3 text-right">Action</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y">
+                                                    {userCredits.purchases.map((p: any) => {
+                                                        const statusMeta = PURCHASE_STATUS_META[p.status] ?? { label: p.status, className: "" }
+                                                        return (
+                                                            <tr key={p._id} className="hover:bg-muted/30">
+                                                                <td className="px-4 py-3 whitespace-nowrap text-xs text-muted-foreground">
+                                                                    {new Date(p.createdAt).toLocaleString()}
+                                                                </td>
+                                                                <td className="px-4 py-3 whitespace-nowrap">
+                                                                    <div className="flex flex-col gap-1 items-start">
+                                                                        <Badge className={statusMeta.className}>{statusMeta.label}</Badge>
+                                                                        {p.disputeStatus && (
+                                                                            <span className="text-[11px] text-muted-foreground">
+                                                                                Dispute: {p.disputeStatus}
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                </td>
+                                                                <td className="px-4 py-3 whitespace-nowrap font-mono text-xs tabular-nums">
+                                                                    <div>{p.creditsApplied} / {p.credits} applied</div>
+                                                                    {p.creditsWaived ? (
+                                                                        <div className="text-muted-foreground">{p.creditsWaived} waived</div>
+                                                                    ) : null}
+                                                                </td>
+                                                                <td className="px-4 py-3 whitespace-nowrap font-mono text-xs tabular-nums">
+                                                                    <div>{formatCents(p.amountCharged ?? p.amountSubtotal, p.currency)}</div>
+                                                                    {p.amountRefunded ? (
+                                                                        <div className="text-muted-foreground">
+                                                                            Refunded: {formatCents(p.amountRefunded, p.currency)}
+                                                                        </div>
+                                                                    ) : null}
+                                                                </td>
+                                                                <td className="px-4 py-3 text-xs space-y-1 max-w-xs">
+                                                                    {p.packId && <div className="font-mono text-muted-foreground">{p.packId}</div>}
+                                                                    {p.stripeSessionId && (
+                                                                        <div className="font-mono text-[11px] text-muted-foreground truncate" title={p.stripeSessionId}>
+                                                                            {p.stripeSessionId}
+                                                                        </div>
+                                                                    )}
+                                                                    {p.note && <div className="text-amber-700 dark:text-amber-400">{p.note}</div>}
+                                                                </td>
+                                                                <td className="px-4 py-3 text-right whitespace-nowrap">
+                                                                    {p.status === "needs_review" && p.paidAt ? (
+                                                                        <Button
+                                                                            size="sm"
+                                                                            variant="outline"
+                                                                            disabled={grantingPurchaseId === p._id}
+                                                                            onClick={() => void handleGrantPurchase(p._id)}
+                                                                        >
+                                                                            {grantingPurchaseId === p._id ? "Granting..." : "Grant pack"}
+                                                                        </Button>
+                                                                    ) : (
+                                                                        <span className="text-xs text-muted-foreground">—</span>
+                                                                    )}
+                                                                </td>
+                                                            </tr>
+                                                        )
+                                                    })}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    )}
+                                </CardContent>
+                            </Card>
+
+                            <Card>
+                                <CardHeader className="pb-3">
+                                    <CardTitle className="flex items-center gap-2">
+                                        <History className="size-4 text-primary" />
+                                        Credit Ledger
+                                    </CardTitle>
+                                    <CardDescription>Every change to this user&apos;s credit balance.</CardDescription>
+                                </CardHeader>
+                                <CardContent>
+                                    {userCredits.ledger.length === 0 ? (
+                                        <div className="text-muted-foreground text-center py-8 border rounded-lg border-dashed">
+                                            No credit activity recorded.
+                                        </div>
+                                    ) : (
+                                        <div className="overflow-x-auto rounded-lg border">
+                                            <table className="w-full text-sm text-left">
+                                                <thead className="bg-muted/50 border-b text-muted-foreground font-medium uppercase text-xs tracking-wider">
+                                                    <tr>
+                                                        <th className="px-4 py-3">Date</th>
+                                                        <th className="px-4 py-3">Reason</th>
+                                                        <th className="px-4 py-3 text-right">Change</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y">
+                                                    {userCredits.ledger.map((entry: any) => (
+                                                        <tr key={entry._id} className="hover:bg-muted/30">
+                                                            <td className="px-4 py-3 whitespace-nowrap text-xs text-muted-foreground">
+                                                                {new Date(entry.createdAt).toLocaleString()}
+                                                            </td>
+                                                            <td className="px-4 py-3 text-xs">
+                                                                {LEDGER_REASON_LABELS[entry.reason] ?? entry.reason}
+                                                            </td>
+                                                            <td className={`px-4 py-3 whitespace-nowrap text-right font-mono text-xs font-semibold tabular-nums ${entry.delta >= 0 ? "text-emerald-600" : "text-destructive"}`}>
+                                                                {entry.delta > 0 ? `+${entry.delta}` : entry.delta}
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    )}
+                                </CardContent>
+                            </Card>
+                        </>
+                    )}
                 </TabsContent>
 
                 <TabsContent value="styles" className="mt-6">

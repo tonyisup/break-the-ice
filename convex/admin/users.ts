@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { query, mutation } from "../_generated/server.js";
 import { ensureAdmin } from "../auth.js";
 import { assertSubscribeAllowed } from "../lib/newsletterSending.js";
+import { changeCredits } from "../lib/aiUsage.js";
 
 export const makeAdmin = mutation({
 	args: {
@@ -30,6 +31,7 @@ export const updateUser = mutation({
 	args: {
 		userId: v.id("users"),
 		aiUsageCount: v.optional(v.number()),
+		aiCredits: v.optional(v.number()),
 		newsletterSubscriptionStatus: v.optional(
 			v.union(v.literal("subscribed"), v.literal("unsubscribed"))
 		),
@@ -38,12 +40,20 @@ export const updateUser = mutation({
 	returns: v.null(),
 	handler: async (ctx, args) => {
 		await ensureAdmin(ctx);
-		const { userId, aiUsageCount, newsletterSubscriptionStatus } = args;
+		const { userId, aiUsageCount, aiCredits, newsletterSubscriptionStatus } = args;
 
 		const user = await ctx.db.get(userId);
 		if (!user) throw new Error("User not found");
 		if (newsletterSubscriptionStatus !== undefined) {
 			assertSubscribeAllowed(user, newsletterSubscriptionStatus, args.confirmSubscribe);
+		}
+		if (aiUsageCount !== undefined) {
+			if (aiUsageCount < 0) throw new Error("AI usage count cannot be negative");
+			if (!Number.isInteger(aiUsageCount)) throw new Error("AI usage count must be an integer");
+		}
+		if (aiCredits !== undefined) {
+			if (aiCredits < 0) throw new Error("AI credits cannot be negative");
+			if (!Number.isInteger(aiCredits)) throw new Error("AI credits must be an integer");
 		}
 
 		const updates: {
@@ -52,8 +62,6 @@ export const updateUser = mutation({
 		} = {};
 
 		if (aiUsageCount !== undefined) {
-			if (aiUsageCount < 0) throw new Error("AI usage count cannot be negative");
-			if (!Number.isInteger(aiUsageCount)) throw new Error("AI usage count must be an integer");
 			const cycleStart = user.aiUsage?.cycleStart ?? Date.now();
 			updates.aiUsage = {
 				cycleStart,
@@ -76,6 +84,18 @@ export const updateUser = mutation({
 					count: aiUsageCount,
 					cycleStart,
 				});
+			}
+		}
+
+		if (aiCredits !== undefined) {
+			const personalUsage = await ctx.db
+				.query("userAiUsage")
+				.withIndex("by_userId", (q) => q.eq("userId", userId))
+				.unique();
+			const currentCredits = personalUsage?.credits ?? 0;
+			const delta = aiCredits - currentCredits;
+			if (delta !== 0) {
+				await changeCredits(ctx, userId, delta, "admin_adjust");
 			}
 		}
 
@@ -102,10 +122,17 @@ export const getUsers = query({
 	handler: async (ctx) => {
 		await ensureAdmin(ctx);
 
-		return await ctx.db
-			.query("users")
-			.order("desc")
-			.collect();
+		const [users, usageRows] = await Promise.all([
+			ctx.db.query("users").order("desc").collect(),
+			ctx.db.query("userAiUsage").collect(),
+		]);
+
+		const creditsByUser = new Map(usageRows.map((row) => [row.userId, row.credits ?? 0]));
+
+		return users.map((user) => ({
+			...user,
+			aiCredits: creditsByUser.get(user._id) ?? 0,
+		}));
 	},
 });
 
@@ -114,7 +141,53 @@ export const getUser = query({
 	returns: v.union(v.null(), v.any()),
 	handler: async (ctx, args) => {
 		await ensureAdmin(ctx);
-		return await ctx.db.get(args.userId);
+		const user = await ctx.db.get(args.userId);
+		if (!user) return null;
+
+		const usage = await ctx.db
+			.query("userAiUsage")
+			.withIndex("by_userId", (q) => q.eq("userId", args.userId))
+			.unique();
+
+		return {
+			...user,
+			aiCredits: usage?.credits ?? 0,
+		};
+	},
+});
+
+export const getUserCredits = query({
+	args: { userId: v.id("users") },
+	returns: v.object({
+		balance: v.number(),
+		purchases: v.array(v.any()),
+		ledger: v.array(v.any()),
+	}),
+	handler: async (ctx, args) => {
+		await ensureAdmin(ctx);
+		const [usage, purchases, ledger] = await Promise.all([
+			ctx.db
+				.query("userAiUsage")
+				.withIndex("by_userId", (q) => q.eq("userId", args.userId))
+				.unique(),
+			ctx.db
+				.query("creditPurchases")
+				.withIndex("by_userId", (q) => q.eq("userId", args.userId))
+				.collect(),
+			ctx.db
+				.query("creditLedger")
+				.withIndex("by_userId", (q) => q.eq("userId", args.userId))
+				.collect(),
+		]);
+
+		purchases.sort((a, b) => b.createdAt - a.createdAt);
+		ledger.sort((a, b) => b.createdAt - a.createdAt);
+
+		return {
+			balance: usage?.credits ?? 0,
+			purchases,
+			ledger,
+		};
 	},
 });
 

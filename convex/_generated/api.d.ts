@@ -9,6 +9,7 @@
  */
 
 import type * as admin_ai from "../admin/ai.js";
+import type * as admin_credits from "../admin/credits.js";
 import type * as admin_duplicates from "../admin/duplicates.js";
 import type * as admin_feedback from "../admin/feedback.js";
 import type * as admin_generator from "../admin/generator.js";
@@ -135,6 +136,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   "admin/ai": typeof admin_ai;
+  "admin/credits": typeof admin_credits;
   "admin/duplicates": typeof admin_duplicates;
   "admin/feedback": typeof admin_feedback;
   "admin/generator": typeof admin_generator;

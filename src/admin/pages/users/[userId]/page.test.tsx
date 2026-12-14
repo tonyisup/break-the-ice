@@ -21,10 +21,14 @@ vi.mock('@convex/_generated/api', () => ({
     admin: {
       users: {
         getUser: 'getUser',
+        getUserCredits: 'getUserCredits',
         getUserStyles: 'getUserStyles',
         getUserTones: 'getUserTones',
         getUserQuestions: 'getUserQuestions',
         updateUser: 'updateUser',
+      },
+      credits: {
+        grantPurchase: 'grantPurchase',
       },
     },
   },
@@ -40,6 +44,31 @@ describe('UserDetailsPage', () => {
     subscriptionTier: 'free',
     newsletterSubscriptionStatus: 'subscribed',
     aiUsage: { count: 5, cycleStart: Date.now() },
+    aiCredits: 12,
+  };
+
+  const mockUserCredits = {
+    balance: 12,
+    purchases: [
+      {
+        _id: 'p1',
+        status: 'paid',
+        credits: 25,
+        creditsApplied: 25,
+        amountCharged: 499,
+        currency: 'usd',
+        stripeSessionId: 'cs_test_123',
+        createdAt: Date.now(),
+      },
+    ],
+    ledger: [
+      {
+        _id: 'l1',
+        delta: 25,
+        reason: 'purchase',
+        createdAt: Date.now(),
+      },
+    ],
   };
 
   const mockStyles = [
@@ -65,6 +94,7 @@ describe('UserDetailsPage', () => {
     vi.clearAllMocks();
     (useQuery as any).mockImplementation((queryFn: any) => {
       if (queryFn === 'getUser') return mockUser;
+      if (queryFn === 'getUserCredits') return mockUserCredits;
       if (queryFn === 'getUserStyles') return mockStyles;
       if (queryFn === 'getUserTones') return mockTones;
       if (queryFn === 'getUserQuestions') return mockQuestions;
@@ -96,9 +126,12 @@ describe('UserDetailsPage', () => {
 
     render(<UserDetailsPage />);
 
-    // Change AI usage
-    const input = screen.getByDisplayValue('5');
-    fireEvent.change(input, { target: { value: '10' } });
+    // Change AI usage and AI credits
+    const usageInput = screen.getByLabelText('AI Usage Count');
+    fireEvent.change(usageInput, { target: { value: '10' } });
+
+    const creditsInput = screen.getByLabelText('AI Credits');
+    fireEvent.change(creditsInput, { target: { value: '20' } });
 
     // Click Save
     const saveButton = screen.getByText('Save Changes');
@@ -108,6 +141,7 @@ describe('UserDetailsPage', () => {
       expect(updateUserMock).toHaveBeenCalledWith({
         userId: 'user123',
         aiUsageCount: 10,
+        aiCredits: 20,
         newsletterSubscriptionStatus: 'subscribed'
       });
     });
@@ -121,6 +155,7 @@ describe('UserDetailsPage', () => {
     const leftUser = { ...mockUser, newsletterSubscriptionStatus: 'unsubscribed' };
     (useQuery as any).mockImplementation((queryFn: any) => {
       if (queryFn === 'getUser') return leftUser;
+      if (queryFn === 'getUserCredits') return mockUserCredits;
       if (queryFn === 'getUserStyles') return mockStyles;
       if (queryFn === 'getUserTones') return mockTones;
       if (queryFn === 'getUserQuestions') return mockQuestions;
@@ -142,6 +177,7 @@ describe('UserDetailsPage', () => {
       expect(updateUserMock).toHaveBeenCalledWith({
         userId: 'user123',
         aiUsageCount: 5,
+        aiCredits: 12,
         newsletterSubscriptionStatus: 'subscribed',
         confirmSubscribe: true,
       });

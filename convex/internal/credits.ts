@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { defineRateLimits } from "convex-helpers/server/rateLimit";
 import { ERROR_CODES, ERROR_MESSAGES } from "../constants.js";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "../_generated/server.js";
-import type { Doc } from "../_generated/dataModel.js";
+import type { Doc, Id } from "../_generated/dataModel.js";
 import { changeCredits } from "../lib/aiUsage.js";
 import {
   PACK_CURRENCY,
@@ -323,6 +323,28 @@ export const applyDispute = internalMutation({
   },
 });
 
+export async function grantPurchaseForReview(
+  ctx: MutationCtx,
+  purchaseId: Id<"creditPurchases">,
+): Promise<{ credits: number; status: CreditPurchaseStatus }> {
+  const purchase = await ctx.db.get(purchaseId);
+  if (!purchase) throw new Error("No such purchase.");
+  if (purchase.status !== "needs_review") throw new Error(`Purchase is ${purchase.status}, not needs_review.`);
+  if (!purchase.userId || !(await ctx.db.get(purchase.userId))) throw new Error("The buyer's account is gone; refund it in Stripe instead.");
+  if (!purchase.paidAt) throw new Error("The purchase was never paid.");
+  const settled = await settle(
+    ctx,
+    {
+      ...purchase,
+      status: "paid",
+      credits: PACK_OFFER.generations,
+      note: [purchase.note, "granted by hand"].filter(Boolean).join("; "),
+    },
+    "admin_grant",
+  );
+  return { credits: settled.creditsApplied, status: settled.status };
+}
+
 /**
  * Grants the pack for a purchase saved as needs_review, once the owner has checked it: for one
  * whose amount, currency or pack didn't match, when the payment was right after all. Goes
@@ -334,21 +356,6 @@ export const grantPurchase = internalMutation({
   args: { purchaseId: v.id("creditPurchases") },
   returns: v.object({ credits: v.number(), status: creditPurchaseStatusValidator }),
   handler: async (ctx, args) => {
-    const purchase = await ctx.db.get(args.purchaseId);
-    if (!purchase) throw new Error("No such purchase.");
-    if (purchase.status !== "needs_review") throw new Error(`Purchase is ${purchase.status}, not needs_review.`);
-    if (!purchase.userId || !(await ctx.db.get(purchase.userId))) throw new Error("The buyer's account is gone; refund it in Stripe instead.");
-    if (!purchase.paidAt) throw new Error("The purchase was never paid.");
-    const settled = await settle(
-      ctx,
-      {
-        ...purchase,
-        status: "paid",
-        credits: PACK_OFFER.generations,
-        note: [purchase.note, "granted by hand"].filter(Boolean).join("; "),
-      },
-      "admin_grant",
-    );
-    return { credits: settled.creditsApplied, status: settled.status };
+    return await grantPurchaseForReview(ctx, args.purchaseId);
   },
 });
