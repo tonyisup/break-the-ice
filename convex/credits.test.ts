@@ -13,6 +13,7 @@ import { PACK_OFFER } from "./lib/packOffer.js";
 // Stripe is the only network edge. Webhook events are signed for real with a test secret; the
 // API client the actions use is a fake.
 const fakeStripe = {
+  paymentIntents: { retrieve: vi.fn() },
   checkout: { sessions: { create: vi.fn(), retrieve: vi.fn() } },
 };
 vi.mock("./lib/stripe", async (importOriginal) => ({
@@ -28,6 +29,7 @@ const PRICE = 500;
 beforeEach(() => {
   for (const key of ENV_KEYS) delete process.env[key];
   process.env.STRIPE_WEBHOOK_SECRET = SECRET;
+  fakeStripe.paymentIntents.retrieve.mockReset().mockResolvedValue({ metadata: { packId: PACK_OFFER.id } });
   fakeStripe.checkout.sessions.create.mockReset();
   fakeStripe.checkout.sessions.retrieve.mockReset();
 });
@@ -138,7 +140,7 @@ describe("the webhook", () => {
   ])("%s is saved for review and grants nothing", async (_what, fields) => {
     const s = await setup();
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    await deliver(s, "checkout.session.completed", session(s.meId, fields as Partial<Stripe.Checkout.Session>));
+    await deliver(s, "checkout.session.completed", session(s.meId, fields));
     expect(await balance(s)).toBe(0);
     expect((await purchases(s)).map((p) => [p.status, p.creditsApplied])).toEqual([["needs_review", 0]]);
     expect(error).toHaveBeenCalledWith(expect.stringContaining("granted no credits"));
@@ -183,6 +185,33 @@ describe("the webhook", () => {
 });
 
 describe("refunds and disputes", () => {
+  test.each([
+    ["charge.refunded", refund(PRICE), {}],
+    ["charge.dispute.created", dispute("needs_response"), { packId: "other" }],
+    ["charge.dispute.closed", dispute("lost"), {}],
+  ] as const)("ignores %s for an unrelated payment", async (type, object, metadata) => {
+    const s = await setup();
+    fakeStripe.paymentIntents.retrieve.mockResolvedValueOnce({ metadata });
+    expect((await deliver(s, type, object)).status).toBe(200);
+    expect(fakeStripe.paymentIntents.retrieve).toHaveBeenCalledWith("pi_1");
+    expect(await purchases(s)).toEqual([]);
+  });
+
+  test("retries a failed intent lookup and uses the recorded purchase on subsequent events", async () => {
+    const s = await setup();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fakeStripe.paymentIntents.retrieve.mockRejectedValueOnce(new Error("Stripe unavailable"));
+    const first = await deliver(s, "charge.refunded", refund(PRICE));
+    expect(first.status).toBe(500);
+    expect(await purchases(s)).toEqual([]);
+    expect((await deliver(s, "charge.refunded", refund(PRICE), { id: first.id })).status).toBe(200);
+    await deliver(s, "checkout.session.completed", session(s.meId));
+    await deliver(s, "charge.refunded", refund(PRICE));
+    expect(fakeStripe.paymentIntents.retrieve).toHaveBeenCalledTimes(2);
+    expect(await balance(s)).toBe(0);
+    expect((await purchases(s))[0].status).toBe("refunded");
+  });
+
   test("partial refunds take back the refunded share as they add up, and never more than the pack", async () => {
     const s = await setup();
     await deliver(s, "checkout.session.completed", session(s.meId));
@@ -241,6 +270,8 @@ describe("refunds and disputes", () => {
     await deliver(lost, "charge.dispute.created", dispute("needs_response"));
     await deliver(lost, "charge.dispute.closed", dispute("lost"));
     expect(await balance(lost)).toBe(0);
+    expect(await lost.t.withIdentity(ME).query(api.core.creditPurchases.getMine, { sessionId: "cs_test_1" }))
+      .toMatchObject({ status: "disputed", disputeStatus: "lost" });
   });
 
   test("a won dispute gives back only what the dispute took", async () => {
@@ -305,6 +336,30 @@ describe("the return check", () => {
 });
 
 describe("opening checkout", () => {
+  test("limits Stripe calls independently per buyer and operation, leaving webhooks available", async () => {
+    const s = await setup();
+    process.env.PACKS_ENABLED = "true";
+    process.env.STRIPE_PRICE_ID = "price_test";
+    fakeStripe.checkout.sessions.create.mockResolvedValue({ url: "https://checkout.stripe.com/test" });
+    fakeStripe.checkout.sessions.retrieve.mockResolvedValue(session(s.meId, { payment_status: "unpaid" }));
+    const buyer = s.t.withIdentity(ME);
+    const start = () => buyer.action(api.core.credits.startCheckout, {});
+    const confirm = () => buyer.action(api.core.credits.confirmCheckout, { sessionId: "cs_test_1" });
+    for (let i = 0; i < 5; i++) await start();
+    expect(convexErrorData(await start().catch((error: unknown) => error))?.code).toBe(ERROR_CODES.CHECKOUT_RATE_LIMITED);
+    expect(fakeStripe.checkout.sessions.create).toHaveBeenCalledTimes(5);
+    for (let i = 0; i < 10; i++) expect(await confirm()).toBe("unpaid");
+    expect(convexErrorData(await confirm().catch((error: unknown) => error))?.code).toBe(ERROR_CODES.CHECKOUT_RATE_LIMITED);
+    expect(fakeStripe.checkout.sessions.retrieve).toHaveBeenCalledTimes(10);
+
+    const other = { subject: "other", tokenIdentifier: "test|other", email: "other@example.com" };
+    await s.t.run((ctx) => ctx.db.insert("users", { email: other.email, clerkId: other.subject }));
+    await s.t.withIdentity(other).action(api.core.credits.startCheckout, {});
+    expect(fakeStripe.checkout.sessions.create).toHaveBeenCalledTimes(6);
+    await deliver(s, "checkout.session.completed", session(s.meId));
+    expect(await balance(s)).toBe(25);
+  });
+
   test("needs packs switched on and a price; otherwise says checkout couldn't open", async () => {
     const s = await setup();
     const off = await s.t.withIdentity(ME).action(api.core.credits.startCheckout, {}).catch((error: unknown) => error);
@@ -342,6 +397,16 @@ describe("opening checkout", () => {
       success_url: "http://localhost:5173/credits?session_id={CHECKOUT_SESSION_ID}",
       cancel_url: "http://localhost:5173/app?x=1",
       managed_payments: { enabled: true },
+    }));
+
+    await s.t.withIdentity(ME).action(api.core.credits.startCheckout, {
+      surface: "settings", returnPath: "/settings?expand=subscription",
+    });
+    const metadata = { userId: s.meId, packId: PACK_OFFER.id, surface: "settings" };
+    expect(fakeStripe.checkout.sessions.create).toHaveBeenLastCalledWith(expect.objectContaining({
+      metadata,
+      payment_intent_data: { metadata },
+      cancel_url: "https://breaktheiceberg.com/settings?expand=subscription",
     }));
 
     // Another site's origin and an off-site path fall back to the app's own.

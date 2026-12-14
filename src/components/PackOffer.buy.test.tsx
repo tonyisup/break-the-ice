@@ -1,3 +1,4 @@
+import { ConvexError } from "convex/values";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useAction, useMutation, useQuery } from "convex/react";
@@ -34,7 +35,7 @@ beforeEach(() => {
   record.mockReset().mockResolvedValue(null);
   startCheckout.mockReset();
   vi.mocked(useMutation).mockReturnValue(record as unknown as ReturnType<typeof useMutation>);
-  vi.mocked(useAction).mockReturnValue(startCheckout as unknown as ReturnType<typeof useAction>);
+  vi.mocked(useAction).mockReturnValue(startCheckout);
   vi.mocked(useQuery).mockReturnValue(undefined);
 });
 afterEach(() => {
@@ -52,7 +53,7 @@ it("opens Stripe Checkout for the pack, and still records the request", async ()
   expect(record).toHaveBeenLastCalledWith({ offer: OFFER, surface: "feed", step: "asked" });
   expect(captureAnalytics).toHaveBeenCalledWith("pack_checkout_started", { surface: "feed", offer: OFFER });
   await vi.waitFor(() => expect(leaveTo).toHaveBeenCalledWith("https://checkout.stripe.com/c/pay/cs_test_1"));
-  expect(startCheckout).toHaveBeenCalledWith({ origin: window.location.origin, returnPath: "/" });
+  expect(startCheckout).toHaveBeenCalledWith({ surface: "feed", origin: window.location.origin, returnPath: "/" });
 });
 
 it("says checkout couldn't open and lets the person try again", async () => {
@@ -65,6 +66,14 @@ it("says checkout couldn't open and lets the person try again", async () => {
   startCheckout.mockResolvedValue({ url: "https://checkout.stripe.com/c/pay/cs_test_2" });
   fireEvent.click(screen.getByRole("button", buyButton));
   await vi.waitFor(() => expect(leaveTo).toHaveBeenCalledWith("https://checkout.stripe.com/c/pay/cs_test_2"));
+});
+
+it("asks the buyer to wait when checkout is rate limited", async () => {
+  startCheckout.mockRejectedValueOnce(new ConvexError({ code: "CHECKOUT_RATE_LIMITED" }));
+  render(<PackOffer surface="feed" />);
+  fireEvent.click(screen.getByRole("button", buyButton));
+  expect(await screen.findByText(/Too many checkout attempts/)).toBeInTheDocument();
+  expect(leaveTo).not.toHaveBeenCalled();
 });
 
 it("asks a signed-out visitor to sign in instead of opening checkout", () => {

@@ -55,10 +55,22 @@ test("the summary counts who is at the limit this cycle, who saw the offer and w
     shown: 2,
     shownOnFeed: 1,
     shownInRemix: 1,
+    shownInSettings: 0,
     asked: 1,
     askedOnFeed: 0,
     askedInRemix: 1,
+    askedInSettings: 0,
     wantNotice: 1,
+  });
+});
+
+test("counts Settings separately for first impressions and checkout clicks", async () => {
+  const { t, me } = await setUp();
+  const offer = { offer: "pack-25-usd-5", surface: "settings" } as const;
+  await me.mutation(api.core.packInterest.record, { ...offer, step: "shown" });
+  await me.mutation(api.core.packInterest.record, { ...offer, step: "asked" });
+  expect(await t.query(internal.internal.packInterest.summary, {})).toMatchObject({
+    shown: 1, shownInSettings: 1, asked: 1, askedInSettings: 1,
   });
 });
 

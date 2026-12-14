@@ -4,6 +4,7 @@ import { ConvexError, v } from "convex/values";
 import { action } from "../_generated/server.js";
 import { api, internal } from "../_generated/api.js";
 import { ERROR_CODES, ERROR_MESSAGES } from "../constants.js";
+import { packSurface } from "../lib/credits.js";
 import { PACK_OFFER } from "../lib/packOffer.js";
 import { returnOrigin, safeReturnPath, sessionFields, stripeClient } from "../lib/stripe.js";
 
@@ -23,6 +24,7 @@ function checkoutUnavailable() {
 /** Opens a Stripe Checkout for one pack and returns its URL. Signed-in people only. */
 export const startCheckout = action({
   args: {
+    surface: v.optional(packSurface),
     // window.location.origin, so a dev server gets people back to itself (lib/stripe.ts).
     origin: v.optional(v.string()),
     // Where to go back to if they cancel.
@@ -41,7 +43,13 @@ export const startCheckout = action({
     const user = await ctx.runQuery(api.core.users.getCurrentUser, {});
     if (!user) throw new Error("Sign in to buy credits.");
 
-    const metadata = { userId: user._id as string, packId: PACK_OFFER.id };
+    await ctx.runMutation(internal.internal.credits.consumeCheckoutLimit, { name: "startCheckout", userId: user._id });
+
+    const metadata = {
+      userId: user._id as string,
+      packId: PACK_OFFER.id,
+      ...(args.surface ? { surface: args.surface } : {}),
+    };
     try {
       // Inside the try: a malformed NEXT_PUBLIC_APP_URL throws here.
       const origin = returnOrigin(args.origin);
@@ -87,6 +95,8 @@ export const confirmCheckout = action({
     if (!identity) throw new Error("Sign in to see your credits.");
     const user = await ctx.runQuery(api.core.users.getCurrentUser, {});
     if (!user || !args.sessionId.startsWith("cs_")) return "not_found";
+
+    await ctx.runMutation(internal.internal.credits.consumeCheckoutLimit, { name: "confirmCheckout", userId: user._id });
 
     let session;
     try {

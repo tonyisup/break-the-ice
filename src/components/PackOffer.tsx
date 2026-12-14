@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { SignInButton, useAuth } from "@clerk/clerk-react";
 import { api } from "../../convex/_generated/api";
+import { ERROR_CODES, ERROR_MESSAGES } from "../../convex/constants";
+import { convexErrorData } from "../../convex/lib/errorData";
+import type { PackSurface } from "../../convex/lib/credits";
 import { PACK_OFFER } from "../../convex/lib/packOffer";
 import { Button } from "@/components/ui/button";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -9,8 +12,7 @@ import { captureAnalytics } from "@/lib/analytics";
 import { leaveTo } from "@/lib/navigation";
 
 interface PackOfferProps {
-  /** Where the person ran out: the feed's limit card or the Remix panel. */
-  surface: "feed" | "remix";
+  surface: PackSurface;
 }
 
 /** Whether packs are on sale in this build (VITE_PACKS_ENABLED; Convex has its own PACKS_ENABLED). */
@@ -19,7 +21,7 @@ export function packsOnSale(): boolean {
 }
 
 /**
- * The pack offered to a person who ran out of AI generations. With packs on sale the button
+ * The pack offered in Settings or when free AI generations run out. With packs on sale the button
  * opens Stripe Checkout; before then it records the request to measure demand, says nothing is
  * on sale, then offers to tell them when packs are. The offer is an extra on the page it sits
  * in, so if its data can't load (a backend that doesn't have these functions yet, for one) it
@@ -39,13 +41,13 @@ function BuyPack({ surface }: PackOfferProps) {
   const { isSignedIn } = useAuth();
   const startCheckout = useAction(api.core.credits.startCheckout);
   const record = useMutation(api.core.packInterest.record);
-  const [state, setState] = useState<"idle" | "opening" | "failed">("idle");
+  const [state, setState] = useState<"idle" | "opening" | "failed" | "limited">("idle");
   const reportedShown = useRef(false);
 
   useEffect(() => {
     if (!isSignedIn || reportedShown.current) return;
     reportedShown.current = true;
-    captureAnalytics("ai_limit_shown", { surface });
+    captureAnalytics(surface === "settings" ? "pack_offer_shown" : "ai_limit_shown", { surface });
     void Promise.resolve(record({ offer: PACK_OFFER.id, surface, step: "shown" })).catch(() => {});
   }, [isSignedIn, record, surface]);
 
@@ -65,19 +67,21 @@ function BuyPack({ surface }: PackOfferProps) {
     void Promise.resolve(record({ offer: PACK_OFFER.id, surface, step: "asked" })).catch(() => {});
     try {
       const { url } = await startCheckout({
+        surface,
         origin: window.location.origin,
         returnPath: `${window.location.pathname}${window.location.search}`,
       });
       leaveTo(url);
-    } catch {
-      setState("failed");
+    } catch (error) {
+      setState(convexErrorData(error)?.code === ERROR_CODES.CHECKOUT_RATE_LIMITED ? "limited" : "failed");
     }
   };
 
-  // The feed's limit card is already a live region; the Remix panel has none of its own.
+  const label = surface === "settings" ? `Get ${PACK_OFFER.generations} credits for $${PACK_OFFER.priceUsd}` : buyLabel;
+  // The feed's limit card is already a live region.
   return (
     <div
-      role={surface === "remix" ? "status" : undefined}
+      role={surface === "feed" ? undefined : "status"}
       className="flex flex-col items-start gap-2 text-sm leading-relaxed text-muted-foreground"
     >
       {isSignedIn ? (
@@ -86,17 +90,20 @@ function BuyPack({ surface }: PackOfferProps) {
           disabled={state === "opening"}
           onClick={() => void buy()}
         >
-          {state === "opening" ? "Opening checkout…" : buyLabel}
+          {state === "opening" ? "Opening checkout…" : label}
         </Button>
       ) : (
         <SignInButton mode="modal">
           <Button className="min-h-11 w-fit rounded-full px-5 font-semibold">Sign in to buy more</Button>
         </SignInButton>
       )}
+      {state === "limited" && <p className="text-destructive">{ERROR_MESSAGES.CHECKOUT_RATE_LIMITED}</p>}
       {state === "failed" && <p className="text-destructive">Couldn't open checkout. Try again.</p>}
-      <p>
-        {PACK_OFFER.generations} AI requests that never expire, used after your free ones. Paid securely through Stripe.
-      </p>
+      {surface !== "settings" && (
+        <p>
+          {PACK_OFFER.generations} AI requests that never expire, used after your free ones. Paid securely through Stripe.
+        </p>
+      )}
     </div>
   );
 }
@@ -147,10 +154,10 @@ function PackOfferContent({ surface }: PackOfferProps) {
     }
   };
 
-  // The feed's limit card is already a live region; the Remix panel has none of its own.
+  // The feed's limit card is already a live region.
   return (
     <div
-      role={surface === "remix" ? "status" : undefined}
+      role={surface === "feed" ? undefined : "status"}
       className="flex flex-col items-start gap-2 text-sm leading-relaxed text-muted-foreground"
     >
       {!clicked ? (

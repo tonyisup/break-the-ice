@@ -7,6 +7,8 @@ import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { useTheme } from "../../hooks/useTheme";
 import { CollapsibleSection } from "../../components/collapsible-section/CollapsibleSection";
+import { PackOffer, packsOnSale } from "@/components/PackOffer";
+import { AI_USAGE_CYCLE_MS } from "../../../convex/lib/aiPlanLimits";
 import { Header } from "@/components/header";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -37,9 +39,15 @@ const SettingsPage = () => {
   const [confirmUnhideAllOpen, setConfirmUnhideAllOpen] = useState(false);
 
   // Says when the credit balance changes while the page is open (a purchase landing, credits
-  // spent in another tab), also when it reaches zero and the card goes away. Nothing is said for
-  // the balance the page opened with.
+  // spent in another tab), including when it reaches zero. Skip the initial balance.
   const credits = currentUser ? (currentUser.aiCredits ?? 0) : null;
+  const used = currentUser?.aiUsage?.count ?? 0;
+  const limit = currentUser?.aiLimit ?? 0;
+  const cycleStart = currentUser?.aiUsage?.cycleStart;
+  // Until the first generation, the server returns today's date as a provisional cycle start.
+  const resetsOn = used > 0 && cycleStart !== undefined
+    ? new Date(cycleStart + AI_USAGE_CYCLE_MS).toLocaleDateString(undefined, { month: "long", day: "numeric" })
+    : null;
   const lastCreditsRef = useRef<number | null>(null);
   const [creditsAnnouncement, setCreditsAnnouncement] = useState("");
   useEffect(() => {
@@ -134,8 +142,8 @@ const SettingsPage = () => {
   const stylesMap = useMemo(() => {
     const map = new Map<string, Doc<"styles">>();
     (allStyles ?? allGuestStyles).forEach((s) => {
-      map.set(s.id, s as unknown as Doc<"styles">);
-      map.set(s._id, s as unknown as Doc<"styles">);
+      map.set(s.id, s);
+      map.set(s._id, s);
     });
     return map;
   }, [allStyles, allGuestStyles]);
@@ -143,8 +151,8 @@ const SettingsPage = () => {
   const tonesMap = useMemo(() => {
     const map = new Map<string, Doc<"tones">>();
     (allTones ?? allGuestTones).forEach((t) => {
-      map.set(t.id, t as unknown as Doc<"tones">);
-      map.set(t._id, t as unknown as Doc<"tones">);
+      map.set(t.id, t);
+      map.set(t._id, t);
     });
     return map;
   }, [allTones, allGuestTones]);
@@ -220,57 +228,41 @@ const SettingsPage = () => {
                 isOpen={!!openSections["subscription"]}
                 onOpenChange={() => toggleSection("subscription")}
               >
-                <div className="space-y-5">
-                  <div className="rounded-2xl border border-border bg-muted/40 p-4">
-                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                      Usage this cycle
-                    </p>
-                    <p className="mt-1 text-2xl font-extrabold tracking-[-0.02em] text-foreground">
-                      {currentUser.aiUsage?.count ?? 0} / {currentUser.aiLimit}
-                    </p>
-                  </div>
-
-                  {(currentUser.aiCredits ?? 0) > 0 && (
-                    <div className="rounded-2xl border border-border bg-muted/40 p-4">
-                      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                        Credits
-                      </p>
-                      <p className="mt-1 text-2xl font-extrabold tracking-[-0.02em] text-foreground">
-                        {currentUser.aiCredits}
-                      </p>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        Used once this cycle's free generations run out. Credits don't expire.
-                      </p>
-                    </div>
-                  )}
-
+                <div className="space-y-4">
                   <div className="space-y-2">
-                    <div className="flex justify-between text-sm">
-                      <span className="text-muted-foreground">
-                        AI Generations Progress
-                      </span>
-                      <span className="font-semibold text-foreground">
-                        {Math.round(
-                          ((currentUser.aiUsage?.count ?? 0) /
-                            Math.max(1, Number(currentUser.aiLimit))) *
-                            100,
-                        )}
-                        %
-                      </span>
+                    <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                      <span className="font-semibold">Free AI generations</span>
+                      <span className="text-muted-foreground">{used} of {limit} used</span>
                     </div>
-                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-secondary">
+                    <div
+                      role="progressbar"
+                      aria-label="Free AI generations used"
+                      aria-valuenow={Math.min(used, limit)}
+                      aria-valuemax={Math.max(1, limit)}
+                      aria-valuetext={`${used} of ${limit} used`}
+                      className="h-2.5 overflow-hidden rounded-full bg-secondary"
+                    >
                       <div
                         className="h-full rounded-full bg-primary transition-all duration-500"
-                        style={{
-                          width: `${Math.min(
-                            100,
-                            ((currentUser.aiUsage?.count ?? 0) /
-                              Math.max(1, Number(currentUser.aiLimit))) *
-                              100,
-                          )}%`,
-                        }}
+                        style={{ width: `${Math.min(100, (used / Math.max(1, limit)) * 100)}%` }}
                       />
                     </div>
+                    {resetsOn && <p className="text-sm text-muted-foreground">Resets on {resetsOn}.</p>}
+                  </div>
+
+                  <div className="flex flex-col gap-4 rounded-2xl border border-border bg-muted/40 p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                        Credit balance
+                      </p>
+                      <p className="mt-1 text-2xl font-extrabold tracking-[-0.02em] text-foreground">
+                        {credits} {credits === 1 ? "credit" : "credits"}
+                      </p>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        Credits never expire. You use them after your free generations run out.
+                      </p>
+                    </div>
+                    {packsOnSale() && <PackOffer surface="settings" />}
                   </div>
                 </div>
               </CollapsibleSection>

@@ -100,44 +100,6 @@
 **Priority:** P3
 **Depends on:** None
 
-## Credit packs
-
-### Say the right thing on /credits for a lost dispute or a refund that took nothing back
-
-**What:** The "on hold" text says credits are paused until the dispute is settled, which is wrong once it is lost; the "refunded" text says credits were taken back, which is wrong for a purchase saved for review or one whose credits were already spent.
-
-**Why:** A buyer reading the page after the fact gets a sentence that isn't true.
-
-**Context:** `src/app/credits/page.tsx`; `core/creditPurchases:getMine` would need to return `disputeStatus` or `creditsApplied`. Found in the v0.14.0.0 ship review (noted below the blocking floor).
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** None
-
-### Rate-limit opening checkout and the return check
-
-**What:** Give `core/credits:startCheckout` and `core/credits:confirmCheckout` a per-person limit with the existing convex-helpers rate limiter.
-
-**Why:** Each call makes a Stripe API request, so a signed-in script could use up the account's Stripe rate limit.
-
-**Context:** `convex/lib/aiRateLimit.ts` has the limiter. Found in the v0.14.0.0 ship review; skipped by the owner as a note.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** None
-
-### Ignore refunds and disputes for charges that aren't packs
-
-**What:** `purchaseForCharge` in `convex/internal/credits.ts` makes a `pending` purchase row for any refunded or disputed charge, also ones that aren't pack sales.
-
-**Why:** Only matters once the Stripe account sells anything else; the rows would pile up.
-
-**Context:** Charges don't carry the payment intent's metadata, so the check needs the payment intent or the session. Found in the v0.14.0.0 ship review; skipped by the owner as a note.
-
-**Effort:** S
-**Priority:** P4
-**Depends on:** Selling anything else through Stripe
-
 ## AI usage
 
 ### Close a remaining AI usage accounting gap
@@ -762,6 +724,45 @@ Smaller still: have `select.mjs` say "4 or above" from its constant where it wri
 **Depends on:** None
 
 ## Completed
+
+### Say the right thing on /credits for a lost dispute or a refund that took nothing back
+
+**What:** The "on hold" text says credits are paused until the dispute is settled, which is wrong once it is lost; the "refunded" text says credits were taken back, which is wrong for a purchase saved for review or one whose credits were already spent.
+
+**Why:** A buyer reading the page after the fact gets a sentence that isn't true.
+
+**Context:** `src/app/credits/page.tsx`; `core/creditPurchases:getMine` would need to return `disputeStatus` or `creditsApplied`. Found in the v0.14.0.0 ship review (noted below the blocking floor).
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+**Completed:** 2026-12-14. The credits page shows the current balance after a refund and distinguishes a reversed payment from an open dispute.
+
+### Rate-limit opening checkout and the return check
+
+**What:** Give `core/credits:startCheckout` and `core/credits:confirmCheckout` a per-person limit with the existing convex-helpers rate limiter.
+
+**Why:** Each call makes a Stripe API request, so a signed-in script could use up the account's Stripe rate limit.
+
+**Context:** `convex/lib/aiRateLimit.ts` has the limiter. Found in the v0.14.0.0 ship review; skipped by the owner as a note.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+**Completed:** 2026-12-14. Per buyer, checkout starts refill at five per minute and return checks at ten per minute, with independent limits.
+
+### Ignore refunds and disputes for charges that aren't packs
+
+**What:** `purchaseForCharge` in `convex/internal/credits.ts` makes a `pending` purchase row for any refunded or disputed charge, also ones that aren't pack sales.
+
+**Why:** Only matters once the Stripe account sells anything else; the rows would pile up.
+
+**Context:** Charges don't carry the payment intent's metadata, so the check needs the payment intent or the session. Found in the v0.14.0.0 ship review; skipped by the owner as a note.
+
+**Effort:** S
+**Priority:** P4
+**Depends on:** Selling anything else through Stripe
+**Completed:** 2026-12-14. Unknown payments need matching pack metadata on the Stripe payment intent before a refund or dispute can create a pending purchase. Lookup failures return 500 for retry.
 
 ### Launch credit packs
 
