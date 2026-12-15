@@ -11,13 +11,13 @@ vi.mock('@clerk/clerk-react', () => ({
 
 describe('SignOutButton', () => {
   it('renders sign out button when authenticated', () => {
-    vi.mocked(useConvexAuth).mockReturnValue({ isAuthenticated: true, isLoading: false });
+    vi.mocked(useConvexAuth).mockReturnValue({ isAuthenticated: true, isLoading: false, isRefreshing: false });
     render(<SignOutButton />);
     expect(screen.getByRole('button', { name: /sign out/i })).toBeInTheDocument();
   });
 
   it('renders nothing when not authenticated', () => {
-    vi.mocked(useConvexAuth).mockReturnValue({ isAuthenticated: false, isLoading: false });
+    vi.mocked(useConvexAuth).mockReturnValue({ isAuthenticated: false, isLoading: false, isRefreshing: false });
     const { container } = render(<SignOutButton />);
     expect(container).toBeEmptyDOMElement();
   });
