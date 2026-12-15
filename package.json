@@ -34,7 +34,7 @@
     "@vercel/og": "^0.8.5",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "convex": "^1.21.1-alpha.1",
+    "convex": "^1.51.2",
     "convex-helpers": "^0.1.105",
     "framer-motion": "^12.10.4",
     "lucide-react": "^0.542.0",
@@ -52,7 +52,7 @@
     "vaul": "^1.1.2"
   },
   "overrides": {
-    "convex": "^1.21.1-alpha.1",
+    "convex": "$convex",
     "brace-expansion@<1.1.22": "1.1.22",
     "postcss-selector-parser": "^6.1.5",
     "workbox-build": {
