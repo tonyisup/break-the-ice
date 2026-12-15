@@ -84,14 +84,47 @@ describe("admin occasion editor", () => {
     vi.mocked(useMutation).mockImplementation(((name: string) => mutations[name]) as never);
   });
 
-  const renderEditor = () =>
-    render(
-      <MemoryRouter initialEntries={["/admin/occasions/o1"]}>
-        <Routes>
-          <Route path="/admin/occasions/:occasionId" element={<OccasionEditorPage />} />
-        </Routes>
-      </MemoryRouter>,
-    );
+  const editor = () => (
+    <MemoryRouter initialEntries={["/admin/occasions/o1"]}>
+      <Routes>
+        <Route path="/admin/occasions/:occasionId" element={<OccasionEditorPage />} />
+      </Routes>
+    </MemoryRouter>
+  );
+  const renderEditor = () => render(editor());
+
+  it("refreshes changed English only on request and preserves the Spanish draft for review", async () => {
+    const view = renderEditor();
+    fireEvent.click(screen.getByRole("button", { name: "Add Spanish" }));
+    const dialog = within(screen.getByRole("dialog"));
+    const text = "¿Qué defenderías a toda costa?";
+    fireEvent.change(dialog.getByLabelText("Español"), { target: { value: text } });
+    const sourceText = "Which small thing would you defend?";
+    vi.mocked(useQuery).mockReturnValue({ ...draft, questions: [{ ...draft.questions[0], text: sourceText }] });
+    view.rerender(editor());
+    expect(dialog.getByText(draft.questions[0].text)).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Publish Spanish" })).toBeDisabled();
+    expect(dialog.getByRole("button", { name: "Save draft" })).toBeDisabled();
+    fireEvent.click(dialog.getByRole("button", { name: "Refresh English" }));
+    expect(dialog.getByText(sourceText)).toBeInTheDocument();
+    expect(dialog.getByLabelText("Español")).toHaveValue(text);
+    expect(mutations.saveSpanish).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole("button", { name: "Publish Spanish" }));
+    await waitFor(() => expect(mutations.saveSpanish).toHaveBeenCalledWith({
+      id: "o1", questionId: "q1", sourceText, text, published: true,
+    }));
+  });
+
+  it("lets the editor clear the review filter after the last public question leaves", () => {
+    const view = renderEditor();
+    fireEvent.click(screen.getByLabelText(/Needs Spanish review/));
+    vi.mocked(useQuery).mockReturnValue({
+      ...draft, questionIds: ["q2"], sampleQuestionIds: [], questions: [draft.questions[1]],
+    });
+    view.rerender(editor());
+    fireEvent.click(screen.getByLabelText(/Needs Spanish review/));
+    expect(screen.getByText("Retired question?")).toBeInTheDocument();
+  });
 
   it("publishes Spanish against the exact English shown to the editor", async () => {
     renderEditor();

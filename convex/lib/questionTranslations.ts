@@ -1,14 +1,15 @@
 import type { Doc } from "../_generated/dataModel.js";
 import type { QueryCtx } from "../_generated/server.js";
 import { occasionSpanish } from "../data/occasionSpanish.js";
-import { isListableQuestion, questionWording } from "./occasionQuestions.js";
-import { withoutVerdict } from "./questionAccess.js";
+import { questionWording } from "./occasionQuestions.js";
+import { isQuestionPublic, withoutVerdict } from "./questionAccess.js";
 
 export async function spanishForReview(ctx: QueryCtx, question: Doc<"questions">) {
-  if (!isListableQuestion(question)) return null;
+  if (!isQuestionPublic(question)) return null;
   const source = questionWording(question);
+  if (!source) return null;
   const row = await ctx.db.query("questionTranslations")
-    .withIndex("by_question_language", (q) => q.eq("questionId", question._id).eq("language", "es"))
+    .withIndex("by_questionId_and_language", (q) => q.eq("questionId", question._id).eq("language", "es"))
     .unique();
   if (!row) {
     const text = occasionSpanish.get(source);

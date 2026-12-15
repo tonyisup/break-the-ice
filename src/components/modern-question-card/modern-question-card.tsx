@@ -1,4 +1,4 @@
-import { languageSuffix, questionDisplay, type QuestionLanguage } from "@/lib/questionLanguage";
+import { questionDisplay, type QuestionLanguage } from "@/lib/questionLanguage";
 import { QuestionWording } from "@/components/QuestionLanguage";
 import { isQuestionPublic } from "../../../convex/lib/questionAccess";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -195,8 +195,7 @@ export function ModernQuestionCard({
   const handleShare = async () => {
     if (!question) return;
 
-    const suffix = languageSuffix(display.language);
-    const shareUrl = `${window.location.origin}/question/${question._id}${suffix}`;
+    const shareUrl = `${window.location.origin}/question/${question._id}?lang=${display.language}`;
 
     try {
       if (typeof navigator.share === "function") {

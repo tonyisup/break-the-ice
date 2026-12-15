@@ -84,7 +84,7 @@ describe('QuestionPage like analytics', () => {
     expect(context.addLikedQuestion).toHaveBeenCalledWith('q1');
   });
 
-  it("opens a shared language without replacing the recipient's setting", () => {
+  it("opens a shared language without replacing the recipient's setting and re-shares explicit English", () => {
     mockUseStorageContext.mockReturnValue(storage("session"));
     (useQuery as Mock).mockImplementation((ref: Parameters<typeof getFunctionName>[0]) =>
       getFunctionName(ref) === "core/questions:getQuestionById"
@@ -98,6 +98,16 @@ describe('QuestionPage like analytics', () => {
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "en" } });
     expect(screen.getByText("Coffee or tea?")).toBeInTheDocument();
     expect(window.localStorage.getItem("questionLanguage")).toBe("en");
+    const share = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { share });
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Share question" }));
+      expect(share).toHaveBeenCalledWith(expect.objectContaining({
+        text: "Coffee or tea?", url: `${window.location.origin}/question/q1?lang=en`,
+      }));
+    } finally {
+      vi.unstubAllGlobals();
+    }
     window.localStorage.removeItem("questionLanguage");
   });
 

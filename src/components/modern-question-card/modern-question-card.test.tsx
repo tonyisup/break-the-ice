@@ -187,7 +187,7 @@ it("copies the question URL when native sharing is unavailable", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Share question" }));
   await waitFor(() =>
     expect(writeText).toHaveBeenCalledWith(
-      `${window.location.origin}/question/question1`,
+      `${window.location.origin}/question/question1?lang=en`,
     ),
   );
   expect(mocks.success).toHaveBeenCalledWith("Question link copied");

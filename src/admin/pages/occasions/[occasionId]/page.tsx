@@ -488,6 +488,7 @@ function DeckQuestions({ occasion }: { occasion: AdminOccasion }) {
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [search, setSearch] = React.useState("");
   const [editing, setEditing] = React.useState<DeckQuestion | null>(null);
+  const current = editing && occasion.questions.find((question) => question._id === editing._id && question.isPublic);
   const [needsReview, setNeedsReview] = React.useState(false);
   const publicQuestions = occasion.questions.filter((question) => question.isPublic);
   const reviewed = publicQuestions.filter((question) => question.spanish?.status === "published").length;
@@ -549,7 +550,7 @@ function DeckQuestions({ occasion }: { occasion: AdminOccasion }) {
         </Button>
       }
     >
-      {occasion.questions.length === 0 ? (
+      {occasion.questions.length === 0 && !needsReview ? (
         <p className="text-sm text-muted-foreground">No questions yet. Add some from the library.</p>
       ) : (
         <>
@@ -561,7 +562,7 @@ function DeckQuestions({ occasion }: { occasion: AdminOccasion }) {
               onChange={(event) => setSearch(event.target.value)}
               className="sm:max-w-xs"
             />
-            {publicQuestions.length > 0 && (
+            {(publicQuestions.length > 0 || needsReview) && (
               <label className="flex items-center gap-2 text-sm">
                 <Checkbox checked={needsReview} onChange={() => setNeedsReview(!needsReview)} />
                 Needs Spanish review ({publicQuestions.length - reviewed})
@@ -644,7 +645,12 @@ function DeckQuestions({ occasion }: { occasion: AdminOccasion }) {
       )}
 
       {editing && (
-        <SpanishEditor question={editing} occasionId={occasion._id} onClose={() => setEditing(null)} />
+        <SpanishEditor
+          question={editing}
+          occasionId={occasion._id}
+          onRefresh={current && current.text !== editing.text ? () => setEditing(current) : undefined}
+          onClose={() => setEditing(null)}
+        />
       )}
       <AddQuestionsDialog
         open={picking}
@@ -656,14 +662,16 @@ function DeckQuestions({ occasion }: { occasion: AdminOccasion }) {
   );
 }
 
-function SpanishEditor({ question, occasionId, onClose }: {
+function SpanishEditor({ question, occasionId, onRefresh, onClose }: {
   question: DeckQuestion;
   occasionId: Id<"occasions">;
+  onRefresh?: () => void;
   onClose: () => void;
 }) {
   const saveSpanish = useMutation(api.admin.occasions.saveSpanish);
   const [text, setText] = React.useState(question.spanish?.text ?? "");
   const [saving, setSaving] = React.useState(false);
+  const saveDisabled = saving || !text.trim() || !!onRefresh;
   const visible = question.spanish?.status === "starter" || question.spanish?.status === "published";
 
   const save = async (published: boolean) => {
@@ -692,7 +700,12 @@ function SpanishEditor({ question, occasionId, onClose }: {
           <DialogDescription>Changes apply everywhere this question appears.</DialogDescription>
         </DialogHeader>
         <p className="text-sm font-medium" lang="en">{question.text}</p>
-        {question.spanish?.status === "outdated" && (
+        {onRefresh ? (
+          <div className="space-y-2 text-sm">
+            <p>The English changed. Refresh it to review your Spanish draft before saving.</p>
+            <Button variant="outline" disabled={saving} onClick={onRefresh}>Refresh English</Button>
+          </div>
+        ) : question.spanish?.status === "outdated" && (
           <p className="text-sm text-muted-foreground">The English changed. Spanish is hidden until you publish it again.</p>
         )}
         <label className="block space-y-2 text-sm font-semibold">
@@ -708,10 +721,10 @@ function SpanishEditor({ question, occasionId, onClose }: {
           />
         </label>
         <DialogFooter className="gap-2">
-          <Button variant="outline" disabled={saving || !text.trim()} onClick={() => void save(false)}>
+          <Button variant="outline" disabled={saveDisabled} onClick={() => void save(false)}>
             {visible ? "Save and hide" : "Save draft"}
           </Button>
-          <Button disabled={saving || !text.trim()} onClick={() => void save(true)}>
+          <Button disabled={saveDisabled} onClick={() => void save(true)}>
             {visible ? "Save as reviewed" : "Publish Spanish"}
           </Button>
         </DialogFooter>

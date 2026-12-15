@@ -259,7 +259,7 @@ export default defineSchema({
     sourceText: v.string(),
     text: v.string(),
     published: v.boolean(),
-  }).index("by_question_language", ["questionId", "language"]),
+  }).index("by_questionId_and_language", ["questionId", "language"]),
   questions: defineTable({
     averageViewDuration: v.number(),
     lastShownAt: v.optional(v.number()),

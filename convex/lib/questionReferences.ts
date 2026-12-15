@@ -62,7 +62,7 @@ export async function removeQuestionReferences(
 ): Promise<void> {
 	const translations = await ctx.db
 		.query("questionTranslations")
-		.withIndex("by_question_language", (q) => q.eq("questionId", questionId))
+		.withIndex("by_questionId_and_language", (q) => q.eq("questionId", questionId))
 		.collect();
 	const embeddings = await ctx.db
 		.query("question_embeddings")

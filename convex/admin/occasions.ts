@@ -420,7 +420,7 @@ export const saveSpanish = mutation({
     text = text.trim();
     if (!text || text.length > 500) return fail("Enter a Spanish translation of 1 to 500 characters.");
     const existing = await ctx.db.query("questionTranslations")
-      .withIndex("by_question_language", (q) => q.eq("questionId", questionId).eq("language", "es"))
+      .withIndex("by_questionId_and_language", (q) => q.eq("questionId", questionId).eq("language", "es"))
       .unique();
     const fields = { sourceText, text, published };
     if (existing) await ctx.db.patch(existing._id, fields);

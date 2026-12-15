@@ -418,6 +418,20 @@ describe("final review fixes", () => {
 });
 
 describe("occasion Spanish", () => {
+  test("retired public duplicates keep Spanish on shared cards and previews but leave the deck", async () => {
+    const { t, ids, admin, published } = await setup();
+    const id = await published();
+    const spanish = "¿Café o té?";
+    await admin.mutation(api.admin.occasions.saveSpanish, {
+      id, questionId: ids.c, sourceText: "Coffee or tea?", text: spanish, published: true,
+    });
+    await t.run((ctx) => ctx.db.patch(ids.c, { status: "pruned", duplicateOf: ids.a, duplicateWasPublic: true }));
+    expect(await t.query(api.core.questions.getQuestionById, { id: ids.c })).toMatchObject({ spanish });
+    expect(await t.query(api.core.questions.getQuestionForOgImage, { id: ids.c })).toMatchObject({ spanish });
+    const deck = await t.query(api.core.occasions.getOccasionDeck, { slug: "first-date", count: 3 });
+    expect(deck?.questions.map((q) => q._id)).not.toContain(ids.c);
+  });
+
   test("starter wording, reviewed edits and hidden drafts follow the same question across decks and links", async () => {
     const { t, ids, admin, published } = await setup();
     const id = await published();
