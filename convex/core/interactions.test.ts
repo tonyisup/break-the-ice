@@ -229,6 +229,36 @@ describe("convex/core/interactions.ts", () => {
     });
     expect(rows[0].userId).toBeUndefined();
   });
+
+  test("lets a reader undo their own like after the question turns private, but not someone else's", async () => {
+    const t = newTest();
+    const s = await seedFixture(t);
+    const reader = t.withIdentity({ subject: "user_reader", tokenIdentifier: "https://issuer.test|reader" });
+    const other = t.withIdentity({ subject: "user_other", tokenIdentifier: "https://issuer.test|other" });
+    const base = {
+      deckRunId: "run-1", questionId: s.questionId, surface: "occasion" as const,
+      occasionSlug: "first-date", uiMode: "deck" as const, inputMethod: "button" as const, position: 0,
+    };
+    await reader.mutation(api.core.interactions.recordQuestionInteraction, { ...base, eventId: "evt-like", action: "like" });
+    await t.run(async (ctx) => {
+      const author = await ctx.db.insert("users", { clerkId: "user_author", tokenIdentifier: "https://issuer.test|author", email: "author@example.com" });
+      await ctx.db.patch(s.questionId, { status: "private", authorId: author });
+    });
+
+    // A new decision on an unreadable question is still refused.
+    await reader.mutation(api.core.interactions.recordQuestionInteraction, { ...base, eventId: "evt-pass", action: "pass" });
+    // Another account cannot borrow the reader's event to write an undo.
+    await other.mutation(api.core.interactions.recordQuestionInteraction, {
+      ...base, eventId: "evt-foreign-undo", action: "undo", reversesEventId: "evt-like",
+    });
+    await reader.mutation(api.core.interactions.recordQuestionInteraction, {
+      ...base, eventId: "evt-undo", action: "undo", reversesEventId: "evt-like",
+    });
+
+    const rows = await t.run((ctx) => ctx.db.query("questionInteractions").collect());
+    expect(rows.map((row) => row.eventId)).toEqual(["evt-like", "evt-undo"]);
+    expect(rows[1]).toMatchObject({ styleId: s.styleId, toneId: s.toneId, topicId: s.topicId, reversesEventId: "evt-like" });
+  });
 });
 
 describe("live feed curation", () => {

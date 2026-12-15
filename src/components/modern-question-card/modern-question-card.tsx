@@ -211,6 +211,7 @@ export function ModernQuestionCard({
         try {
           await navigator.clipboard.writeText(shareUrl);
           toast.success("Sharing didn't work, so the link was copied instead");
+          onShare?.();
         } catch {
           toast.error("Couldn’t share the question. Copy this link instead:", {
             description: shareUrl,

@@ -140,11 +140,12 @@ function score(profile: PreferenceProfile, question: Attributes, recent: Attribu
 }
 
 export function rankFeed(
-  candidates: Doc<"questions">[], profile: PreferenceProfile, count: number, seed: number,
+  candidates: Doc<"questions">[], profile: PreferenceProfile, count: number, seed: number, now: number,
 ) {
   const pool = shuffleWithSeed([...candidates], seed);
-  // Keep the library's seven-day preference, including for exploration draws.
-  const cutoff = Date.now() - 7 * 86400000;
+  // Keep the library's seven-day preference, including for exploration draws. `now` comes
+  // from the calling action so the pool, takeovers and ranking share one cutoff.
+  const cutoff = now - 7 * 86400000;
   const fresh: Doc<"questions">[] = [];
   const fallback: Doc<"questions">[] = [];
   for (const question of pool) {

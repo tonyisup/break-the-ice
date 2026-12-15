@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import type { Doc, Id } from "../../../convex/_generated/dataModel";
@@ -76,7 +76,7 @@ function renderDeck(overrides: Partial<Parameters<typeof SwipeDeck>[0]> = {}) {
   const onRecordSeen = vi.fn();
   const onSelectOccasion = vi.fn();
 
-  const utils = render(
+  const element = (extra: Partial<Parameters<typeof SwipeDeck>[0]> = {}) => (
     <MemoryRouter>
       <SwipeDeck
         occasion={firstDate}
@@ -101,12 +101,15 @@ function renderDeck(overrides: Partial<Parameters<typeof SwipeDeck>[0]> = {}) {
         onRecordInteraction={onRecordInteraction}
         onRecordSeen={onRecordSeen}
         {...overrides}
+        {...extra}
       />
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+  const utils = render(element());
 
   return {
     ...utils,
+    rerenderWith: (extra: Partial<Parameters<typeof SwipeDeck>[0]>) => utils.rerender(element(extra)),
     loadMore,
     onLikeQuestion,
     onUnlikeQuestion,
@@ -173,6 +176,28 @@ describe("SwipeDeck", () => {
     expect(second.closest("[inert]")).not.toBeNull();
     await waitFor(() => expect(second.isConnected).toBe(false));
     expect(first.isConnected).toBe(false);
+  });
+
+  it("logs the visible card's impression once logging becomes possible, not before", async () => {
+    const ctx = renderDeck({ canRecordInteractions: false });
+    await waitFor(() => expect(screen.getByTestId("deck-progress")).toHaveTextContent("Card 1 of 2"));
+    expect(ctx.onRecordInteraction).not.toHaveBeenCalled();
+
+    ctx.rerenderWith({ canRecordInteractions: true });
+    await waitFor(() => expect(ctx.onRecordInteraction).toHaveBeenCalledTimes(1));
+    expect(ctx.onRecordInteraction).toHaveBeenCalledWith(
+      expect.objectContaining({ questionId: "q1", action: "impression", position: 0 }),
+    );
+  });
+
+  it("ignores a shortcut another control already handled", async () => {
+    const ctx = renderDeck();
+    await waitFor(() => expect(screen.getByTestId("deck-progress")).toHaveTextContent("Card 1 of 2"));
+    const event = new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true });
+    event.preventDefault();
+    act(() => { window.dispatchEvent(event); });
+    expect(ctx.onLikeQuestion).not.toHaveBeenCalled();
+    expect(screen.getByTestId("deck-progress")).toHaveTextContent("Card 1 of 2");
   });
 
   it("logs impression only for the active card, keeps pass separate from hide, and supports undo with reversesEventId", async () => {

@@ -7,6 +7,7 @@ import type { ItemDetails } from "@/components/item-detail-drawer/item-detail-dr
 import { ModernQuestionCard } from "@/components/modern-question-card";
 import { Button } from "@/components/ui/button";
 import { createClientId } from "@/lib/id";
+import { createHiddenTaxonomyMatcher } from "@/lib/hiddenTaxonomy";
 import type { StorageLimitBehavior } from "@/hooks/useStorage";
 import {
   useQuestionQueue,
@@ -14,6 +15,7 @@ import {
   type QueueInputMethod,
   type QuestionQueueSeed,
   type QuestionQueueSource,
+  type QueueHistoryEntry,
 } from "@/hooks/useQuestionQueue";
 import { SwipeCardShell, type SwipeExitDirection } from "./SwipeCardShell";
 import { DeckActionBar } from "./DeckActionBar";
@@ -54,6 +56,8 @@ export interface SwipeDeckProps {
   onAnchorItem: (item: ItemDetails) => void;
   onSelectOccasion: (occasion: OccasionSummary | null) => void;
   onRecordInteraction: (payload: SwipeInteractionPayload) => void;
+  /** False while interactions cannot be logged (no account and no analytics consent yet). */
+  canRecordInteractions?: boolean;
   onRecordSeen: (question: Doc<"questions">, dwellMs: number) => void;
   onActiveQuestionChange?: (question: Doc<"questions"> | null) => void;
   onQueueSnapshotChange?: (snapshot: {
@@ -61,6 +65,8 @@ export interface SwipeDeckProps {
     cursor: number;
     hasMore: boolean;
     remaining: number | null;
+    deckRunId: string;
+    history: QueueHistoryEntry[];
   }) => void;
 }
 
@@ -97,6 +103,7 @@ export function SwipeDeck({
   onAnchorItem,
   onSelectOccasion,
   onRecordInteraction,
+  canRecordInteractions = true,
   onRecordSeen,
   onActiveQuestionChange,
   onQueueSnapshotChange,
@@ -153,8 +160,10 @@ export function SwipeDeck({
       cursor,
       hasMore,
       remaining: totalCount !== null ? Math.max(0, totalCount - items.length) : null,
+      deckRunId,
+      history,
     });
-  }, [items, cursor, hasMore, totalCount, onQueueSnapshotChange]);
+  }, [items, cursor, hasMore, totalCount, deckRunId, history, onQueueSnapshotChange]);
 
   // Reset drag lock whenever the active card changes.
   useEffect(() => {
@@ -164,7 +173,9 @@ export function SwipeDeck({
   // Changes to callbacks, preferences or the remaining count during a prefetch
   // must not restart the dwell clock or flush a card the reader is still on.
   const recordImpression = useEffectEvent((question: Doc<"questions"> | null) => {
-    if (!question) return;
+    // Mark a card only once it is actually logged, so it can still be logged when
+    // logging becomes possible (consent given, account loaded) while it is on screen.
+    if (!question || !canRecordInteractions) return;
     const key = `${deckRunId}:${cursor}:${question._id}`;
     if (loggedImpressionsRef.current.has(key)) return;
     loggedImpressionsRef.current.add(key);
@@ -220,6 +231,16 @@ export function SwipeDeck({
     // Effect Events read the latest callbacks without restarting the visit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentCard, cursor, deckRunId, dwell]);
+
+  // Logging just became possible: record the card on screen now, if it is still visible.
+  const recordVisibleImpression = useEffectEvent(() => {
+    if (currentCard && visibleSince.current !== null) recordImpression(currentCard);
+  });
+  useEffect(() => {
+    if (canRecordInteractions) recordVisibleImpression();
+    // Effect Events are never dependencies.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canRecordInteractions]);
 
   const commitAction = useCallback(
     (action: QueueAdvanceAction, inputMethod: QueueInputMethod): boolean => {
@@ -365,21 +386,17 @@ export function SwipeDeck({
   const handleHideStyleInDeck = useCallback(
     (styleId: Id<"styles">) => {
       onHideStyle(styleId);
-      removeUpcomingMatching(
-        (question) => stylesMap.get(question.styleId || (question.style as string) || "")?._id === styleId,
-      );
+      removeUpcomingMatching(createHiddenTaxonomyMatcher([styleId], [], stylesMap, tonesMap));
     },
-    [onHideStyle, removeUpcomingMatching, stylesMap],
+    [onHideStyle, removeUpcomingMatching, stylesMap, tonesMap],
   );
 
   const handleHideToneInDeck = useCallback(
     (toneId: Id<"tones">) => {
       onHideTone(toneId);
-      removeUpcomingMatching(
-        (question) => tonesMap.get(question.toneId || (question.tone as string) || "")?._id === toneId,
-      );
+      removeUpcomingMatching(createHiddenTaxonomyMatcher([], [toneId], stylesMap, tonesMap));
     },
-    [onHideTone, removeUpcomingMatching, tonesMap],
+    [onHideTone, removeUpcomingMatching, stylesMap, tonesMap],
   );
 
   const handleRemixInDeck = useCallback(
@@ -392,6 +409,8 @@ export function SwipeDeck({
   // Keyboard shortcuts for desktop accessibility & fast navigation.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // A focused control (a menu, a slider, a dialog) already handled this key.
+      if (event.defaultPrevented) return;
       if (dragLocked || document.hidden || (currentCard && visibleSince.current === null)) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (isEditableElement(event.target) || isInsideDialog(event.target)) return;

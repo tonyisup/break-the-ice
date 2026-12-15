@@ -142,6 +142,8 @@ async function getNextRandomQuestionsInternal(
 		anchoredTopicId
 	} = args;
 
+	// One time for every cutoff in this request: the queries read it instead of the clock.
+	const currentTime = Date.now();
 	if (anchoredStyleId || anchoredToneId || anchoredTopicId) {
 		return await ctx.runQuery(internal.internal.questions.getAnchoredQuestionsInternal, {
 			count,
@@ -153,13 +155,14 @@ async function getNextRandomQuestionsInternal(
 			anchoredToneId,
 			anchoredTopicId,
 			randomSeed,
-			currentTime: Date.now(),
+			currentTime,
 		});
 	}
 
 	const batch = await ctx.runQuery(internal.internal.questions.selectFeedBatch, {
 		count, seen, hidden, hiddenStyles, hiddenTones, randomSeed,
 		sessionId: args.sessionId,
+		currentTime,
 	});
 
 	return {

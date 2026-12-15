@@ -61,7 +61,7 @@ This serves two connected goals:
 
 #### Table: `questionInteractions` (`convex/schema.ts`)
 
-Append-only log isolated from `analytics` and `userQuestions` so admin pruning thresholds (`likeRate`, `averageViewDuration`, `hiddenRate` in `convex/admin/pruning.ts`) remain completely unaffected by rapid swiping:
+Append-only log isolated from `analytics` and `userQuestions`. Writing to `questionInteractions` never changes the legacy pruning inputs (`likeRate`, `averageViewDuration`, `hiddenRate` in `convex/admin/pruning.ts`). Deck mode still sends the legacy `seen`, `liked` and `hidden` analytics events listed in the table above, so swipe traffic does reach those metrics through that path:
 
 ```ts
 questionInteractions: defineTable({

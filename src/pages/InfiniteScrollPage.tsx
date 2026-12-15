@@ -18,8 +18,9 @@ import { ActiveFilterChips, FeedFilterBar, type FeedFilterKey, type FeedFilterOp
 import { OccasionPickerBar } from "@/components/filter-controls/OccasionPickerBar";
 import { DeckViewToggle, SwipeDeck, type SwipeInteractionPayload } from "@/components/swipe-deck";
 import { useDeckViewMode, type OccasionViewMode } from "@/hooks/useDeckViewMode";
-import type { QuestionQueueSeed, QuestionQueueSource } from "@/hooks/useQuestionQueue";
+import type { QuestionQueueSeed, QuestionQueueSource, QueueHistoryEntry } from "@/hooks/useQuestionQueue";
 import { createClientId } from "@/lib/id";
+import { createHiddenTaxonomyMatcher } from "@/lib/hiddenTaxonomy";
 import { OccasionIcon } from "@/components/OccasionIcon";
 import type { OccasionSummary } from "@/config/occasions";
 import type { ItemDetails } from "@/components/item-detail-drawer/item-detail-drawer";
@@ -64,6 +65,8 @@ type FeedLoadTrigger = "initial" | "scroll" | "button" | "prefetch";
 // A load starts when this many cards or fewer are left below the one being read, so a
 // generated batch (about 12 s) is usually there before the reader reaches the end.
 const PREFETCH_WHEN_REMAINING = 5;
+/** How long a hidden card's Undo notice stays in Scroll. */
+const HIDE_UNDO_SECONDS = 6;
 
 /** The page's id for one generation request, so it can follow that request's progress. */
 /** Free use left plus bought credits, or null before the person's usage has loaded. */
@@ -162,7 +165,17 @@ export default function InfiniteScrollPage() {
   const [activeQuestion, setActiveQuestion] = useState<Doc<"questions"> | null>(null);
   // Questions hidden a moment ago: each shows an Undo notice in place of its card until its
   // countdown ends, then leaves the feed. The value records whether the hide also unliked it.
-  const [pendingHides, setPendingHides] = useState<Record<string, { wasLiked: boolean; eventId: string; position: number }>>({});
+  const [pendingHides, setPendingHides] = useState<Record<string, {
+    wasLiked: boolean;
+    eventId: string;
+    position: number;
+    // Kept so the card and its Undo can come back after a Deck round trip.
+    question?: Doc<"questions">;
+    afterId: Id<"questions"> | null;
+  }>>({});
+  // When each pending hide's Undo window ends. Kept at page scope, so switching to Deck and
+  // back does not restart or cancel it; the notice reports the time left when it unmounts.
+  const pendingHideExpiryRef = useRef(new Map<string, number>());
   const [ctaAnchors, setCtaAnchors] = useState<CtaAnchors>({});
   const collapsingCards = useRef(new Set<() => void>());
   const currentUser = useQuery(api.core.users.getCurrentUser, {});
@@ -340,36 +353,19 @@ export default function InfiniteScrollPage() {
   const aiPausedRef = useRef(false);
   const activeQuestionRef = useRef<Doc<"questions"> | null>(null);
   const startTimeRef = useRef<number>(Date.now());
-  const isOccasionDeckModeRef = useRef(false);
-
-  useEffect(() => {
-    if (isOccasionDeckModeRef.current) return;
-
-    // Update refs for the new active question
-    activeQuestionRef.current = activeQuestion;
-    startTimeRef.current = Date.now();
-
-    // Cleanup function to record the last question when component unmounts
-    return () => {
-      if (isOccasionDeckModeRef.current) return;
-      if (activeQuestionRef.current) {
-        const duration = Date.now() - startTimeRef.current;
-        void recordAnalytics({
-          questionId: activeQuestionRef.current._id,
-          event: "seen",
-          viewDuration: duration,
-          sessionId: localSessionId || undefined,
-        }); // No catch here as it might run during unmount
-
-        if (duration > 1000) {
-          addQuestionToHistory({
-            question: activeQuestionRef.current,
-            viewedAt: Date.now(),
-          });
-        }
-      }
-    };
-  }, [activeQuestion, recordAnalytics, addQuestionToHistory, localSessionId]);
+  // Reports a finished Scroll visit. A ref, so new callbacks never end a visit early.
+  const reportScrollVisitRef = useRef<(question: Doc<"questions">, duration: number) => void>(() => {});
+  reportScrollVisitRef.current = (question, duration) => {
+    void Promise.resolve(recordAnalytics({
+      questionId: question._id,
+      event: "seen",
+      viewDuration: duration,
+      sessionId: localSessionId || undefined,
+    })).catch((error) => console.error("Error recording seen:", error));
+    if (duration > 1000) {
+      addQuestionToHistory({ question, viewedAt: Date.now() });
+    }
+  };
 
 
   // Check if all styles or tones are blocked
@@ -387,7 +383,19 @@ export default function InfiniteScrollPage() {
   const isOccasionDeckMode = Boolean(
     activeOccasion && occasionViewMode === "deck" && !allStylesBlocked && !allTonesBlocked,
   );
-  isOccasionDeckModeRef.current = isOccasionDeckMode;
+
+  // Track the Scroll visit to the centered card. The card and start time are captured when
+  // the visit begins, and the visit ends when another card is centered, Deck takes over or
+  // the page is left. Deck visits are reported by the deck itself (handleDeckSeen).
+  useEffect(() => {
+    if (isOccasionDeckMode) return;
+    activeQuestionRef.current = activeQuestion;
+    const startedAt = Date.now();
+    startTimeRef.current = startedAt;
+    if (!activeQuestion) return;
+    transferTargetIdRef.current = null;
+    return () => reportScrollVisitRef.current(activeQuestion, Date.now() - startedAt);
+  }, [isOccasionDeckMode, activeQuestion]);
   const deckInstanceId = `${activeOccasionSlug}:${user.userId ?? "guest"}`;
   const [deckSeed, setDeckSeed] = useState<QuestionQueueSeed | null>(null);
   const [deckActiveQuestion, setDeckActiveQuestion] = useState<Doc<"questions"> | null>(null);
@@ -398,8 +406,14 @@ export default function InfiniteScrollPage() {
     cursor: number;
     hasMore: boolean;
     remaining: number | null;
+    deckRunId: string;
+    history: QueueHistoryEntry[];
   } | null>(null);
   const pendingScrollTargetIdRef = useRef<Id<"questions"> | null>(null);
+  // The card a Deck -> Scroll switch aims at, until the center observer confirms a card.
+  const transferTargetIdRef = useRef<Id<"questions"> | null>(null);
+  // Set by a like, hide or Undo in Scroll. The deck's earlier undo history no longer applies.
+  const scrollDecisionSinceDeckRef = useRef(false);
   const scrollDeckRunIdRef = useRef<string>(createClientId());
   const scrollReplayRef = useRef(false);
   const scrollImpressionsRef = useRef<Set<string>>(new Set());
@@ -443,6 +457,14 @@ export default function InfiniteScrollPage() {
     },
     [user.isSignedIn, hasConsented, localSessionId, recordQuestionInteraction],
   );
+  // Mirrors the check in logQuestionInteraction, so a card is marked as logged only once it is.
+  const canLogInteractions = Boolean(user.isSignedIn || (hasConsented && localSessionId));
+  const [isTabVisible, setIsTabVisible] = useState(() => typeof document === "undefined" || !document.hidden);
+  useEffect(() => {
+    const update = () => setIsTabVisible(!document.hidden);
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, []);
 
 
 
@@ -927,6 +949,8 @@ export default function InfiniteScrollPage() {
     scrollDeckRunIdRef.current = createClientId();
     scrollImpressionsRef.current.clear();
     scrollReplayRef.current = false;
+    scrollDecisionSinceDeckRef.current = false;
+    transferTargetIdRef.current = null;
     setIsLoading(false);
     setProgressKey(null);
     setLoadError(null);
@@ -972,11 +996,15 @@ export default function InfiniteScrollPage() {
     void loadMoreQuestionsRef.current("prefetch");
   }, [isOccasionDeckMode, activeQuestion, questions, hasMore, balanceRaises]);
 
-  // Count only the centered card, never a prefetched one.
+  // Count only the centered card, never a prefetched one, and only while the tab and the card
+  // are on screen. A card is marked once it is logged, so one that could not be logged yet
+  // (hidden tab, no consent) is logged when that changes while it is still centered.
   useEffect(() => {
-    if (isOccasionDeckMode || !activeQuestion) return;
+    if (isOccasionDeckMode || !activeQuestion || !isTabVisible || !canLogInteractions) return;
     const position = questions.findIndex((q) => q._id === activeQuestion._id);
     if (position < 0) return;
+    const rect = cardRefs.current.get(activeQuestion._id)?.getBoundingClientRect();
+    if (rect && (rect.bottom < 0 || rect.top > window.innerHeight)) return;
     const runId = scrollDeckRunIdRef.current;
     const key = `${runId}:${activeQuestion._id}`;
     if (scrollImpressionsRef.current.has(key)) return;
@@ -994,7 +1022,7 @@ export default function InfiniteScrollPage() {
       action: "impression",
       position,
     });
-  }, [activeOccasionSlug, isOccasionDeckMode, activeQuestion, questions, logQuestionInteraction]);
+  }, [activeOccasionSlug, isOccasionDeckMode, activeQuestion, questions, logQuestionInteraction, isTabVisible, canLogInteractions]);
 
   // After switching Deck -> Scroll, scroll the active question card into view once mounted.
   useEffect(() => {
@@ -1074,14 +1102,18 @@ export default function InfiniteScrollPage() {
     try {
       const isLiked = likedQuestions.includes(questionId);
       if (isLiked) {
+        scrollDecisionSinceDeckRef.current = true;
         removeLikedQuestion(questionId);
         logScrollAction(questionId, "unlike");
         toast.success("Removed from Liked");
       } else {
+        // The same limit the Deck checks: a refused save is neither stored nor logged.
+        if (likedQuestions.length >= likedLimit && storageLimitBehavior === "block") return;
         // If it was hidden, remove it from hidden
         if (hiddenQuestions.includes(questionId)) {
           removeHiddenQuestion(questionId);
         }
+        scrollDecisionSinceDeckRef.current = true;
         addLikedQuestion(questionId);
         logScrollAction(questionId, "like");
         // Counting the like is separate from saving it: a failure there is not the person's problem.
@@ -1112,9 +1144,12 @@ export default function InfiniteScrollPage() {
     try {
       const isHidden = hiddenQuestions.includes(questionId);
       if (isHidden) {
+        scrollDecisionSinceDeckRef.current = true;
         removeHiddenQuestion(questionId);
         toast.success("Question unhidden");
       } else {
+        if (hiddenQuestions.length >= hiddenLimit && storageLimitBehavior === "block") return;
+        scrollDecisionSinceDeckRef.current = true;
         // If it was liked, remove it from favorites
         const wasLiked = likedQuestions.includes(questionId);
         if (wasLiked) {
@@ -1122,6 +1157,8 @@ export default function InfiniteScrollPage() {
         }
         addHiddenQuestion(questionId);
         const scrollPosition = questionsRef.current.findIndex((q) => q._id === questionId);
+        const question = questionsRef.current[scrollPosition];
+        const afterId = scrollPosition > 0 ? questionsRef.current[scrollPosition - 1]._id : null;
         const eventId = createClientId();
         logScrollAction(questionId, "hide", scrollPosition, eventId);
         void recordAnalytics({
@@ -1130,7 +1167,11 @@ export default function InfiniteScrollPage() {
           viewDuration: 0,
         });
         // The card turns into a notice with Undo and a countdown, so no toast is needed.
-        setPendingHides((previous) => ({ ...previous, [questionId]: { wasLiked, eventId, position: scrollPosition } }));
+        pendingHideExpiryRef.current.set(questionId, Date.now() + HIDE_UNDO_SECONDS * 1000);
+        setPendingHides((previous) => ({
+          ...previous,
+          [questionId]: { wasLiked, eventId, position: scrollPosition, question, afterId },
+        }));
       }
     } catch (error) {
       console.error("Error hiding question:", error);
@@ -1138,16 +1179,19 @@ export default function InfiniteScrollPage() {
     }
   }
 
-  const forgetPendingHide = (questionId: Id<"questions">) =>
+  const forgetPendingHide = (questionId: Id<"questions">) => {
+    pendingHideExpiryRef.current.delete(questionId);
     setPendingHides((previous) => {
       const { [questionId]: _done, ...rest } = previous;
       return rest;
     });
+  };
   // Undo puts back both changes: the question is shown again, and liked again if it was.
   const undoHide = (questionId: Id<"questions">) => {
     const pending = pendingHides[questionId];
     if (!pending) return;
     const { wasLiked, position, eventId } = pending;
+    scrollDecisionSinceDeckRef.current = true;
     logScrollAction(questionId, "undo", position, createClientId(), eventId);
     removeHiddenQuestion(questionId);
     if (wasLiked) addLikedQuestion(questionId);
@@ -1174,9 +1218,29 @@ export default function InfiniteScrollPage() {
 
   // Hiding a style or tone takes its cards off the screen and leaves the rest where they
   // are, so the reader keeps their place. Undo shows that style or tone again from here on.
+  // In Deck the notices are not mounted, so the page ends each Undo window on time itself.
+  // The card leaves the Scroll list without the collapse animation nobody would see.
+  const pendingHideIds = Object.keys(pendingHides).join(",");
+  const expirePendingHideRef = useRef<(questionId: Id<"questions">) => void>(() => {});
+  expirePendingHideRef.current = (questionId) => {
+    const feed = questionsRef.current;
+    setCtaAnchors((anchors) => keepCtasInPlace(feed, anchors, questionId));
+    setQuestions((previous) => previous.filter((question) => question._id !== questionId));
+    forgetPendingHide(questionId);
+  };
+  useEffect(() => {
+    if (!isOccasionDeckMode || !pendingHideIds) return;
+    const timers = pendingHideIds.split(",").map((id) => setTimeout(
+      () => expirePendingHideRef.current(id as Id<"questions">),
+      Math.max(0, (pendingHideExpiryRef.current.get(id) ?? 0) - Date.now()),
+    ));
+    return () => timers.forEach(clearTimeout);
+  }, [isOccasionDeckMode, pendingHideIds]);
+
   const handleHideStyle = (styleId: Id<"styles">) => {
     addHiddenStyle(styleId);
-    setQuestions((previous) => previous.filter((question) => stylesMap.get(question.styleId || question.style || "")?._id !== styleId));
+    const isHidden = createHiddenTaxonomyMatcher([styleId], [], stylesMap, tonesMap);
+    setQuestions((previous) => previous.filter((question) => !isHidden(question)));
     toast.success("Style hidden", {
       action: { label: "Undo", onClick: () => removeHiddenStyle(styleId) },
     });
@@ -1184,7 +1248,8 @@ export default function InfiniteScrollPage() {
 
   const handleHideTone = (toneId: Id<"tones">) => {
     addHiddenTone(toneId);
-    setQuestions((previous) => previous.filter((question) => tonesMap.get(question.toneId || question.tone || "")?._id !== toneId));
+    const isHidden = createHiddenTaxonomyMatcher([], [toneId], stylesMap, tonesMap);
+    setQuestions((previous) => previous.filter((question) => !isHidden(question)));
     toast.success("Tone hidden", {
       action: { label: "Undo", onClick: () => removeHiddenTone(toneId) },
     });
@@ -1339,13 +1404,10 @@ export default function InfiniteScrollPage() {
     (nextMode: OccasionViewMode) => {
       if (nextMode === occasionViewMode) return;
       // A deck keeps hidden cards for Undo. Neither view should show them on transfer.
+      const isHiddenByTaxonomy = createHiddenTaxonomyMatcher(hiddenStyles, hiddenTones, stylesMap, tonesMap);
+      const isPlayable = (q: Doc<"questions">) => !hiddenQuestions.includes(q._id) && !isHiddenByTaxonomy(q);
       const visibleCards = (cards: Doc<"questions">[], index: number) => {
-        const items = cards.filter(q => {
-          const style = stylesMap.get(q.styleId || q.style || "")?._id ?? q.styleId;
-          const tone = tonesMap.get(q.toneId || q.tone || "")?._id ?? q.toneId;
-          return !hiddenQuestions.includes(q._id) && !(style && hiddenStyles?.includes(style)) &&
-            !(tone && hiddenTones?.includes(tone));
-        });
+        const items = cards.filter(isPlayable);
         const active = cards.slice(Math.max(0, index)).find(q => items.includes(q));
         return { items, cursor: active ? items.indexOf(active) : Math.max(0, items.length - 1) };
       };
@@ -1356,10 +1418,30 @@ export default function InfiniteScrollPage() {
         setIsLoading(false);
         prefetchedAtLengthRef.current = 0;
         const currentQuestions = questionsRef.current;
-        if (currentQuestions.length > 0) {
-          const activeIdx = activeQuestionRef.current
-            ? currentQuestions.findIndex((q) => q._id === activeQuestionRef.current?._id)
-            : 0;
+        const snapshot = deckSnapshotRef.current;
+        const activeId = activeQuestionRef.current?._id ?? transferTargetIdRef.current;
+        if (snapshot && snapshot.slug === activeOccasionSlug && snapshot.history.length > 0 && !scrollDecisionSinceDeckRef.current) {
+          // The deck has decisions to undo and nothing was decided in Scroll since, so
+          // continue the same deck run. Cards before the
+          // cursor keep their positions, so Undo still reverses the right logged decision.
+          const found = activeId ? snapshot.items.findIndex(q => q._id === activeId) : -1;
+          const cursor = found >= 0 ? found : Math.min(snapshot.cursor, snapshot.items.length);
+          const known = new Set(snapshot.items.map(q => q._id));
+          const ahead = [
+            ...snapshot.items.slice(cursor),
+            ...currentQuestions.filter(q => !known.has(q._id)),
+          ].filter(isPlayable);
+          setDeckSeed({
+            sourceId: `occasion:${activeOccasionSlug}`,
+            items: [...snapshot.items.slice(0, cursor), ...ahead],
+            cursor,
+            hasMore: hasMoreRef.current,
+            remaining: occasionRemainingRef.current,
+            deckRunId: snapshot.deckRunId,
+            history: snapshot.history.filter(entry => entry.index < cursor),
+          });
+        } else if (currentQuestions.length > 0) {
+          const activeIdx = activeId ? currentQuestions.findIndex((q) => q._id === activeId) : 0;
           setDeckSeed({
             sourceId: `occasion:${activeOccasionSlug}`,
             ...visibleCards(currentQuestions, activeIdx),
@@ -1373,20 +1455,31 @@ export default function InfiniteScrollPage() {
         const snapshot = deckSnapshotRef.current;
         if (snapshot && snapshot.slug === activeOccasionSlug && snapshot.items.length > 0) {
           const { items, cursor } = visibleCards(snapshot.items, snapshot.cursor);
+          const activeCard = items[cursor];
+          // A card hidden in Scroll just before the switch comes back with its Undo notice
+          // for the rest of its original window.
+          const now = Date.now();
+          for (const [id, pending] of Object.entries(pendingHides)) {
+            if (!pending.question || (pendingHideExpiryRef.current.get(id) ?? 0) <= now) continue;
+            if (items.some(q => q._id === id)) continue;
+            const after = pending.afterId ? items.findIndex(q => q._id === pending.afterId) : -1;
+            items.splice(after >= 0 ? after + 1 : Math.min(pending.position, items.length), 0, pending.question);
+          }
           setQuestions(items);
           setSeenIds(new Set(snapshot.items.map((q) => q._id)));
           setHasMore(snapshot.hasMore);
           occasionRemainingRef.current = snapshot.remaining;
-          const activeCard = items[cursor];
-          if (activeCard) {
-            setActiveQuestion(activeCard);
-            pendingScrollTargetIdRef.current = activeCard._id;
-          }
+          // Aim at the deck's card, but let the center observer confirm what is on screen
+          // before it becomes the active card and counts as seen.
+          setActiveQuestion(null);
+          transferTargetIdRef.current = activeCard?._id ?? null;
+          pendingScrollTargetIdRef.current = activeCard?._id ?? null;
         }
+        scrollDecisionSinceDeckRef.current = false;
       }
       setOccasionViewMode(nextMode);
     },
-    [occasionViewMode, activeOccasionSlug, setOccasionViewMode, hiddenQuestions, hiddenStyles, hiddenTones, stylesMap, tonesMap],
+    [occasionViewMode, activeOccasionSlug, setOccasionViewMode, hiddenQuestions, hiddenStyles, hiddenTones, stylesMap, tonesMap, pendingHides],
   );
 
   const handleDeckLike = useCallback(
@@ -1494,6 +1587,8 @@ export default function InfiniteScrollPage() {
       cursor: number;
       hasMore: boolean;
       remaining: number | null;
+      deckRunId: string;
+      history: QueueHistoryEntry[];
     }) => {
       deckSnapshotRef.current = {
         slug: activeOccasionSlug,
@@ -1769,6 +1864,7 @@ export default function InfiniteScrollPage() {
               onAnchorItem={handleAnchorItem}
               onSelectOccasion={handleSelectOccasion}
               onRecordInteraction={handleDeckInteraction}
+              canRecordInteractions={canLogInteractions}
               onRecordSeen={handleDeckSeen}
               onActiveQuestionChange={setDeckActiveQuestion}
               onQueueSnapshotChange={handleDeckSnapshotChange}
@@ -1836,6 +1932,12 @@ export default function InfiniteScrollPage() {
                     hiddenNotice={
                       pendingHides[question._id] ? (
                         <HiddenCardNotice
+                          seconds={Math.max(1, Math.ceil(((pendingHideExpiryRef.current.get(question._id) ?? 0) - Date.now()) / 1000))}
+                          onSuspend={(secondsLeft) => {
+                            if (pendingHideExpiryRef.current.has(question._id)) {
+                              pendingHideExpiryRef.current.set(question._id, Date.now() + secondsLeft * 1000);
+                            }
+                          }}
                           wasLiked={pendingHides[question._id].wasLiked}
                           onUndo={() => undoHide(question._id)}
                           onExpire={() => finishHide(question._id)}

@@ -54,6 +54,9 @@ export interface QuestionQueueSeed {
   cursor: number;
   hasMore: boolean;
   remaining?: number | null;
+  /** Continue an earlier run (same view switch, no new decision) so Undo still works. */
+  deckRunId?: string;
+  history?: QueueHistoryEntry[];
 }
 
 export interface UseQuestionQueueOptions {
@@ -79,7 +82,9 @@ export function useQuestionQueue({
   const batchSize = source.batchSize ?? DEFAULT_BATCH_SIZE;
   const prefetchThreshold = source.prefetchThreshold ?? DEFAULT_PREFETCH_THRESHOLD;
 
-  const [deckRunId, setDeckRunId] = useState<string>(() => createClientId());
+  const [deckRunId, setDeckRunId] = useState<string>(() =>
+    (seedMatches && seed.deckRunId) || createClientId(),
+  );
   const [items, setItems] = useState<Doc<"questions">[]>(() => (seedMatches ? seed.items : []));
   const [cursor, setCursor] = useState<number>(() =>
     seedMatches ? Math.min(Math.max(0, seed.cursor), seed.items.length) : 0,
@@ -88,7 +93,7 @@ export function useQuestionQueue({
   const [serverRemaining, setServerRemaining] = useState<number | null>(() =>
     seedMatches ? (seed.remaining ?? null) : null,
   );
-  const [history, setHistory] = useState<QueueHistoryEntry[]>([]);
+  const [history, setHistory] = useState<QueueHistoryEntry[]>(() => (seedMatches ? seed.history ?? [] : []));
   const savedIdsInRun = useMemo(() => {
     const saved = new Set<Id<"questions">>();
     for (const entry of history) {
@@ -118,6 +123,9 @@ export function useQuestionQueue({
   const sourceRef = useRef(source);
   sourceRef.current = source;
   const prevSourceKeyRef = useRef(source.sourceId);
+  // Cards excluded after a batch was requested (a style or tone hidden mid-load). Later
+  // batches are filtered too, so a response that was already in flight cannot bring them back.
+  const exclusionsRef = useRef<((question: Doc<"questions">) => boolean)[]>([]);
 
   // Reset when the source key changes (e.g. switching occasion or filter).
   useEffect(() => {
@@ -128,17 +136,18 @@ export function useQuestionQueue({
 
     const canSeed = seed !== null && seed.sourceId === source.sourceId && seed.items.length > 0;
     const nextItems = canSeed ? seed.items : [];
-    setDeckRunId(createClientId());
+    const nextHistory = canSeed ? seed.history ?? [] : [];
+    setDeckRunId((canSeed && seed.deckRunId) || createClientId());
     setItems(nextItems);
     itemsRef.current = nextItems;
     seenIdsRef.current = new Set(nextItems.map((q) => q._id));
     const nextCursor = canSeed ? Math.min(Math.max(0, seed.cursor), nextItems.length) : 0;
     cursorRef.current = nextCursor;
-    historyRef.current = [];
+    historyRef.current = nextHistory;
     setCursor(nextCursor);
     setHasMore(canSeed ? seed.hasMore : true);
     setServerRemaining(canSeed ? (seed.remaining ?? null) : null);
-    setHistory([]);
+    setHistory(nextHistory);
     setIsLoading(false);
     setError(null);
   }, [source.sourceId, seed]);
@@ -166,9 +175,10 @@ export function useQuestionQueue({
       const existingIds = new Set(itemsRef.current.map((q) => q._id));
       const uniqueNew = batch.questions.filter((q) => !existingIds.has(q._id));
       uniqueNew.forEach((q) => seenIdsRef.current.add(q._id));
+      const playable = uniqueNew.filter((q) => !exclusionsRef.current.some((excluded) => excluded(q)));
 
-      if (uniqueNew.length > 0) {
-        const nextItems = [...itemsRef.current, ...uniqueNew];
+      if (playable.length > 0) {
+        const nextItems = [...itemsRef.current, ...playable];
         itemsRef.current = nextItems;
         setItems(nextItems);
       }
@@ -280,15 +290,17 @@ export function useQuestionQueue({
 
   const removeUpcomingMatching = useCallback(
     (predicate: (question: Doc<"questions">) => boolean) => {
+      exclusionsRef.current = [...exclusionsRef.current, predicate];
+      const activeIndex = cursorRef.current;
       setItems((prev) => {
-        const beforeCursor = prev.slice(0, cursor);
-        const fromCursor = prev.slice(cursor).filter((q) => !predicate(q));
+        const beforeCursor = prev.slice(0, activeIndex);
+        const fromCursor = prev.slice(activeIndex).filter((q) => !predicate(q));
         const next = [...beforeCursor, ...fromCursor];
         itemsRef.current = next;
         return next;
       });
     },
-    [cursor],
+    [],
   );
 
   const current = items[cursor] ?? null;

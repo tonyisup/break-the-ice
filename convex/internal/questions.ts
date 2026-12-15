@@ -620,10 +620,12 @@ const randomQuestionArgs = {
 	anchoredTopicId: v.optional(v.id("topics")),
 };
 
+// Only tests call this directly; the live feed goes through selectFeedBatch, which always
+// passes the calling action's time.
 export const getRandomQuestionsInternal = internalQuery({
-	args: randomQuestionArgs,
+	args: { ...randomQuestionArgs, currentTime: v.optional(v.number()) },
 	returns: v.array(v.any()),
-	handler: (ctx, args) => readQuestionPool(ctx, args, false),
+	handler: (ctx, { currentTime, ...args }) => readQuestionPool(ctx, args, false, currentTime ?? Date.now()),
 });
 
 // Resolve the reader here, never from a user id supplied by a feed client.
@@ -633,24 +635,56 @@ export const selectFeedBatch = internalQuery({
 		...randomQuestionArgs,
 		randomSeed: v.number(),
 		sessionId: v.optional(v.string()),
+		currentTime: v.number(),
 	},
 	returns: v.object({ questions: v.array(v.any()), personalized: v.boolean() }),
-	handler: async (ctx, args) => {
+	handler: async (ctx, { randomSeed, sessionId, currentTime, ...poolArgs }) => {
 		const identity = await ctx.auth.getUserIdentity();
 		const user = identity ? await findSessionUser(ctx, identity) : null;
-		const profile = await userPreferenceProfile(ctx, user?._id, identity ? undefined : args.sessionId);
-		const hidden = new Set(args.hidden);
-		if (user) {
-			const savedHides = await ctx.db.query("userQuestions")
-				.withIndex("by_userId_status", q => q.eq("userId", user._id).eq("status", "hidden"))
-				.collect();
-			for (const row of savedHides) hidden.add(row.questionId);
+		const profile = await userPreferenceProfile(ctx, user?._id, identity ? undefined : sessionId);
+		const pool = await readQuestionPool(ctx, poolArgs, !!profile, currentTime);
+		const count = Math.max(0, Math.min(500, Math.floor(poolArgs.count)));
+
+		// A saved hide on the account excludes a card even when this device's list lacks it.
+		// Look up only the cards about to be returned, never the account's whole hide list,
+		// so the work stays within the pool size however many cards the reader has hidden.
+		const savedHide = new Map<Id<"questions">, boolean>();
+		const isSavedHide = async (questionId: Id<"questions">) => {
+			if (!user) return false;
+			let hidden = savedHide.get(questionId);
+			if (hidden === undefined) {
+				const row = await ctx.db.query("userQuestions")
+					.withIndex("by_userIdAndQuestionId", q => q.eq("userId", user._id).eq("questionId", questionId))
+					.first();
+				hidden = row?.status === "hidden";
+				savedHide.set(questionId, hidden);
+			}
+			return hidden;
+		};
+
+		const questions: Doc<"questions">[] = [];
+		if (profile) {
+			// Ranking depends on earlier picks, so rank again without any hidden pick. Each pass
+			// drops at least one card, and each card is looked up at most once.
+			let candidates = pool;
+			for (;;) {
+				const picks = rankFeed(candidates, profile, count, randomSeed, currentTime);
+				const dropped = new Set<Id<"questions">>();
+				for (const question of picks) {
+					if (await isSavedHide(question._id)) dropped.add(question._id);
+				}
+				if (dropped.size === 0) {
+					questions.push(...picks);
+					break;
+				}
+				candidates = candidates.filter(question => !dropped.has(question._id));
+			}
+		} else {
+			for (const question of shuffleWithSeed(pool, randomSeed)) {
+				if (questions.length >= count) break;
+				if (!(await isSavedHide(question._id))) questions.push(question);
+			}
 		}
-		const pool = await readQuestionPool(ctx, { ...args, hidden: [...hidden] }, !!profile);
-		const count = Math.max(0, Math.min(500, Math.floor(args.count)));
-		const questions = profile
-			? rankFeed(pool, profile, count, args.randomSeed)
-			: shuffleWithSeed(pool, args.randomSeed).slice(0, count);
 		return { questions, personalized: !!profile };
 	},
 });
@@ -659,6 +693,7 @@ async function readQuestionPool(
 	ctx: QueryCtx,
 	args: ObjectType<typeof randomQuestionArgs>,
 	fullPool: boolean,
+	now: number,
 ): Promise<Doc<"questions">[]> {
 	const {
 		count,
@@ -678,7 +713,7 @@ async function readQuestionPool(
 		hiddenTones,
 	);
 
-	const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+	const sevenDaysAgo = now - 7 * 24 * 60 * 60 * 1000;
 
 	const applyFilters = (q: any) => q.neq(q.field("text"), undefined);
 
@@ -788,7 +823,7 @@ async function readQuestionPool(
 		...filteredGeneral.fallback,
 	];
 
-	const activeTakeoverTopics = await getActiveTakeoverTopicsHelper(ctx);
+	const activeTakeoverTopics = await getActiveTakeoverTopicsHelper(ctx, now);
 
 	if (activeTakeoverTopics.length > 0) {
 		const takeoverTopicIds = activeTakeoverTopics
@@ -824,8 +859,6 @@ async function readQuestionPool(
 		preferenceFilters.hiddenStyleIds.size +
 		preferenceFilters.hiddenToneIds.size;
 	const returnCount = Math.min(Math.max(count + exclusionCount + 10, 50), 500);
-
-	const now = Date.now();
 
 	// pull any active topics, find a question that has that topic, and inject it if there is one
 	const activeTopics = await ctx.db.query("topics")

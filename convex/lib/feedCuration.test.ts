@@ -51,15 +51,15 @@ describe("convex/lib/feedCuration.ts", () => {
     }));
     const recent = { ...candidates[0], lastShownAt: Date.now() };
     const pool = [recent, ...candidates.slice(1)];
-    const first = rankFeed(pool, global, 10, 0.2);
+    const first = rankFeed(pool, global, 10, 0.2, Date.now());
     expect(first[0].styleId).toBe("story");
     expect(first[1]).toEqual(shuffleWithSeed([...pool], 0.2).find(q => q !== recent && q !== first[0]));
     expect(first[2].styleId).not.toBe("story");
     expect(new Set(first).size).toBe(10);
-    expect(rankFeed(pool, global, 10, 0.2)).toEqual(first);
-    expect(rankFeed(pool, global, 40, 0.2)[39]).toEqual(recent);
+    expect(rankFeed(pool, global, 10, 0.2, Date.now())).toEqual(first);
+    expect(rankFeed(pool, global, 40, 0.2, Date.now())[39]).toEqual(recent);
     global.recent = [event("impression")];
-    expect(rankFeed(pool, global, 1, 0.2)[0].styleId).not.toBe("story");
+    expect(rankFeed(pool, global, 1, 0.2, Date.now())[0].styleId).not.toBe("story");
   });
 
   test("mixes seven scored picks and three random picks per ten and retains an AI exploration floor", () => {
@@ -69,7 +69,7 @@ describe("convex/lib/feedCuration.ts", () => {
       _id: String(i) as Id<"questions">, _creationTime: 1, averageViewDuration: 0, totalLikes: 0, totalShows: 0,
       styleId: (i < 10 ? "story" : "other") as Id<"styles">,
     }));
-    expect(rankFeed(candidates, global, 10, 0.1).filter(q => q.styleId === "story")).toHaveLength(7);
+    expect(rankFeed(candidates, global, 10, 0.1, Date.now()).filter(q => q.styleId === "story")).toHaveLength(7);
     const visible = [{ slug: "a" }, { slug: "b" }];
     const versions = new Map([["a", [{ _id: "story" }]], ["b", [{ _id: "other" }]]]);
     const picks = Array.from({ length: 1000 }, (_, i) => sampleAttribute(visible, versions, global.styleId, i / 1000));

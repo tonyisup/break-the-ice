@@ -8,6 +8,8 @@ interface HiddenCardNoticeProps {
   wasLiked: boolean;
   onUndo: () => void;
   onExpire: () => void;
+  /** Called with the seconds left when the notice unmounts before expiring (a view switch). */
+  onSuspend?: (secondsLeft: number) => void;
 }
 
 let lastInputWasKeyboard = false;
@@ -20,8 +22,12 @@ if (typeof window !== "undefined") {
  * Fills a question card that was just hidden: says what happened, offers Undo, and counts down
  * to the card leaving the feed. The card supplies the border and accent edge.
  */
-export function HiddenCardNotice({ seconds = 6, wasLiked, onUndo, onExpire }: HiddenCardNoticeProps) {
+export function HiddenCardNotice({ seconds = 6, wasLiked, onUndo, onExpire, onSuspend }: HiddenCardNoticeProps) {
   const [remaining, setRemaining] = useState(seconds);
+  const remainingRef = useRef(remaining);
+  remainingRef.current = remaining;
+  const onSuspendRef = useRef(onSuspend);
+  onSuspendRef.current = onSuspend;
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const paused = hovered || focused;
@@ -35,6 +41,9 @@ export function HiddenCardNotice({ seconds = 6, wasLiked, onUndo, onExpire }: Hi
 
   useEffect(() => {
     if (lastInputWasKeyboard) undoRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (!hasExpired.current) onSuspendRef.current?.(remainingRef.current);
+    };
   }, []);
 
   useEffect(() => {

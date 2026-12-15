@@ -1,10 +1,15 @@
 import { v } from "convex/values";
 import { internalQuery, mutation } from "../_generated/server.js";
+import type { Doc } from "../_generated/dataModel.js";
 import { summarizeOccasions } from "../lib/curationMetrics.js";
 import { canReadQuestion } from "../lib/questionAccess.js";
 import { findSessionUser } from "../lib/users.js";
 
 const MAX_ID_LENGTH = 64;
+
+function pickTaxonomy(question: Doc<"questions">) {
+  return { styleId: question.styleId, toneId: question.toneId, topicId: question.topicId };
+}
 const MAX_SLUG_LENGTH = 100;
 const MAX_DWELL_MS = 10 * 60 * 1000;
 
@@ -85,16 +90,46 @@ export const recordQuestionInteraction = mutation({
       return null;
     }
 
-    const question = await ctx.db.get(args.questionId);
-    if (!question) return null;
-    if (!(await canReadQuestion(ctx, question, userId))) return null;
-
     const existing = await ctx.db
       .query("questionInteractions")
       .withIndex("by_eventId", (q) => q.eq("eventId", eventId))
       .first();
     if (existing) {
       return null;
+    }
+
+    const rawReverses = args.reversesEventId?.trim();
+    const reversesEventId =
+      args.action === "undo" && rawReverses && rawReverses.length <= MAX_ID_LENGTH
+        ? rawReverses
+        : undefined;
+
+    // An undo retracts this reader's own earlier decision, so it must land even if the
+    // question has since become unreadable (made private, retired or deleted). It reuses
+    // the original event's snapshot instead of reading the question again.
+    let snapshot: Pick<Doc<"questionInteractions">, "questionId" | "styleId" | "toneId" | "topicId"> | null = null;
+    if (reversesEventId) {
+      const original = await ctx.db
+        .query("questionInteractions")
+        .withIndex("by_eventId", (q) => q.eq("eventId", reversesEventId))
+        .first();
+      if (
+        original &&
+        original.userId === userId &&
+        original.sessionId === sessionId &&
+        original.deckRunId === deckRunId &&
+        original.questionId === args.questionId &&
+        original.surface === args.surface &&
+        original.uiMode === args.uiMode
+      ) {
+        snapshot = original;
+      }
+    }
+    if (!snapshot) {
+      const question = await ctx.db.get(args.questionId);
+      if (!question) return null;
+      if (!(await canReadQuestion(ctx, question, userId))) return null;
+      snapshot = { questionId: question._id, ...pickTaxonomy(question) };
     }
 
     const dwellMs =
@@ -107,21 +142,15 @@ export const recordQuestionInteraction = mutation({
     const rawSlug = args.occasionSlug?.trim();
     const occasionSlug =
       rawSlug && rawSlug.length <= MAX_SLUG_LENGTH ? rawSlug : undefined;
-    const rawReverses = args.reversesEventId?.trim();
-    const reversesEventId =
-      args.action === "undo" && rawReverses && rawReverses.length <= MAX_ID_LENGTH
-        ? rawReverses
-        : undefined;
-
     await ctx.db.insert("questionInteractions", {
       eventId,
       userId,
       sessionId,
       deckRunId,
-      questionId: question._id,
-      styleId: question.styleId,
-      toneId: question.toneId,
-      topicId: question.topicId,
+      questionId: snapshot.questionId,
+      styleId: snapshot.styleId,
+      toneId: snapshot.toneId,
+      topicId: snapshot.topicId,
       surface: args.surface,
       occasionSlug,
       uiMode: args.uiMode,
