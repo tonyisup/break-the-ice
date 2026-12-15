@@ -1,4 +1,7 @@
-import { Link, useParams } from "react-router-dom";
+import { LanguagePicker } from "@/components/QuestionLanguage";
+import { isQuestionLanguage } from "@/lib/questionLanguage";
+import { useQuestionLanguage } from "@/hooks/useQuestionLanguage";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
@@ -14,6 +17,11 @@ import { ModernQuestionCard } from "@/components/modern-question-card";
 
 export default function QuestionPage() {
   const { id } = useParams<{ id: string }>();
+  const [params, setParams] = useSearchParams();
+  const picker = useQuestionLanguage("shared");
+  // Opening a shared link should never overwrite the reader's own preference.
+  const requested = params.get("lang");
+  const language = isQuestionLanguage(requested) ? requested : picker.language;
   const { effectiveTheme } = useTheme();
   const { addQuestionHistoryEntry } = useQuestionHistory();
   const {
@@ -162,7 +170,21 @@ export default function QuestionPage() {
       <Header />
       <main className="relative z-10 flex flex-1 flex-col items-center px-4 pb-16 pt-[calc(var(--header-h,4rem)+2rem)]">
         <h1 className="sr-only">Shared question</h1>
+        {question?.spanish && (
+          <div className="mb-4">
+            <LanguagePicker
+              language={language}
+              changeLanguage={(next) => {
+                picker.changeLanguage(next);
+                const updated = new URLSearchParams(params);
+                updated.set("lang", next);
+                setParams(updated, { replace: true });
+              }}
+            />
+          </div>
+        )}
         <ModernQuestionCard
+          language={question?.spanish ? language : "en"}
           isGenerating={false}
           question={question}
           isFavorite={isFavorite}

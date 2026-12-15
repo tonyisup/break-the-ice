@@ -1,3 +1,4 @@
+import { spanishForReview } from "../lib/questionTranslations.js";
 import { isPersonalDraft } from "../lib/questionAccess.js";
 import { ConvexError, v } from "convex/values";
 import { mutation, query, type QueryCtx } from "../_generated/server.js";
@@ -129,7 +130,8 @@ export const getOccasionAdmin = query({
         return {
           _id: questionId,
           // A deleted question is stripped from decks; this covers one deleted some other way.
-          text: question ? question.text ?? question.customText ?? "" : "(deleted question)",
+          text: question ? questionWording(question) : "(deleted question)",
+          spanish: question ? await spanishForReview(ctx, question) : null,
           status: question?.status ?? "deleted",
           isPublic: isListableQuestion(question),
           isSample: samples.has(questionId),
@@ -393,6 +395,36 @@ export const deleteOccasion = mutation({
     const occasion = await getOccasionOrFail(ctx, id);
     if (occasion.status === "published") fail("Unpublish the occasion before deleting it.");
     await ctx.db.delete(id);
+    return null;
+  },
+});
+
+/** A translation follows its question across decks. Never approve against changed wording. */
+export const saveSpanish = mutation({
+  args: {
+    id: v.id("occasions"),
+    questionId: v.id("questions"),
+    sourceText: v.string(),
+    text: v.string(),
+    published: v.boolean(),
+  },
+  returns: v.null(),
+  handler: async (ctx, { id, questionId, sourceText, text, published }) => {
+    await ensureAdmin(ctx);
+    const occasion = await getOccasionOrFail(ctx, id);
+    const question = await ctx.db.get(questionId);
+    if (!occasion.questionIds.includes(questionId) || !isListableQuestion(question)) {
+      return fail("This question is no longer public in this deck.");
+    }
+    if (questionWording(question) !== sourceText) return fail("The English changed. Review it again before saving.");
+    text = text.trim();
+    if (!text || text.length > 500) return fail("Enter a Spanish translation of 1 to 500 characters.");
+    const existing = await ctx.db.query("questionTranslations")
+      .withIndex("by_questionId_and_language", (q) => q.eq("questionId", questionId).eq("language", "es"))
+      .unique();
+    const fields = { sourceText, text, published };
+    if (existing) await ctx.db.patch(existing._id, fields);
+    else await ctx.db.insert("questionTranslations", { questionId, language: "es", ...fields });
     return null;
   },
 });

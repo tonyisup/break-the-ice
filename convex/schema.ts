@@ -253,6 +253,13 @@ export default defineSchema({
     costUsd: v.number(),
     calls: v.number(),
   }).index("by_day_class", ["day", "spendClass"]),
+  questionTranslations: defineTable({
+    questionId: v.id("questions"),
+    language: v.literal("es"),
+    sourceText: v.string(),
+    text: v.string(),
+    published: v.boolean(),
+  }).index("by_questionId_and_language", ["questionId", "language"]),
   questions: defineTable({
     averageViewDuration: v.number(),
     lastShownAt: v.optional(v.number()),

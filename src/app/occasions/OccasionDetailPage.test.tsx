@@ -67,6 +67,28 @@ describe("OccasionDetailPage", () => {
     expect(document.querySelector('meta[name="description"]')?.getAttribute("content")).toBe("Dinner Party questions.");
   });
 
+  it("copies bilingual wording, remembers the choice and leaves untranslated cards readable", async () => {
+    const original = getOccasionBySlug("dinner-party");
+    const first = original.sampleCards[0];
+    const spanish = "¿Qué plato que probaste en otra casa sigues recordando?";
+    const sampleCards = [{ ...first, spanish }, ...original.sampleCards.slice(1)];
+    vi.mocked(useQuery).mockImplementation(((name: string) =>
+      name === "listOccasions" ? [] : { ...original, sampleCards }) as never);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const view = renderAt("/occasions/dinner-party");
+    const picker = screen.getByRole("combobox", { name: /question language/i });
+    fireEvent.change(picker, { target: { value: "both" } });
+    expect(screen.getAllByText(spanish)).toHaveLength(2);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Copy sample question" })); });
+    expect(writeText).toHaveBeenCalledWith(`${first.text}\n\n${spanish}`);
+    view.unmount();
+    renderAt("/occasions/dinner-party");
+    expect(screen.getByRole("combobox", { name: /question language/i })).toHaveValue("both");
+    expect(screen.getByText(sampleCards[1].text)).toHaveAttribute("lang", "en");
+    window.localStorage.removeItem("questionLanguage");
+  });
+
   it("names each sample card's copy button after its question", () => {
     renderAt("/occasions/dinner-party");
     for (const card of getOccasionBySlug("dinner-party")!.sampleCards) {

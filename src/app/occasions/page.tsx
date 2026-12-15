@@ -1,3 +1,6 @@
+import { LanguagePicker, QuestionWording } from "@/components/QuestionLanguage";
+import { questionDisplay } from "@/lib/questionLanguage";
+import { useQuestionLanguage } from "@/hooks/useQuestionLanguage";
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "convex/react";
@@ -11,6 +14,7 @@ import { useTheme } from "@/hooks/useTheme";
 
 export default function OccasionsPage() {
   useTheme();
+  const picker = useQuestionLanguage("occasions");
   const occasions = useQuery(api.core.occasions.listOccasions, {});
 
   // Links to this page sit mid-page and in the footer; open it at the top.
@@ -36,6 +40,12 @@ export default function OccasionsPage() {
               Choose a curated deck matched to who you’re with—preview sample cards or jump straight into its hand-picked deck.
             </p>
           </div>
+
+          {occasions?.some((occasion) => occasion.previewSpanish) && (
+            <div className="mt-6">
+              <LanguagePicker {...picker} />
+            </div>
+          )}
 
           {occasions?.length === 0 && (
             <p className="mt-12 text-base text-muted-foreground">
@@ -93,7 +103,7 @@ export default function OccasionsPage() {
 
                       {preview && (
                         <blockquote className="mt-4 rounded-2xl border border-border/70 bg-secondary/40 px-4 py-3 text-sm font-medium leading-snug text-card-foreground">
-                          “{preview}”
+                          <QuestionWording display={questionDisplay(preview, occasion.previewSpanish, picker.language)} quoted />
                         </blockquote>
                       )}
                     </div>

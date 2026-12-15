@@ -1,3 +1,7 @@
+import { LanguagePicker, QuestionWording } from "@/components/QuestionLanguage";
+import { questionDisplay } from "@/lib/questionLanguage";
+import { useQuestionLanguage } from "@/hooks/useQuestionLanguage";
+import { captureAnalytics } from "@/lib/analytics";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "convex/react";
@@ -78,6 +82,7 @@ function OccasionDetail({
   occasion: OccasionPage;
   relatedOccasions: OccasionSummary[];
 }) {
+  const picker = useQuestionLanguage("samples", occasion.slug);
   const [featuredIndex, setFeaturedIndex] = useState(0);
   const [copiedText, setCopiedText] = useState<string | null>(null);
   // One reset timer at a time, so an earlier copy can't clear a newer "Copied".
@@ -93,10 +98,14 @@ function OccasionDetail({
   const featured: SampleCard | undefined =
     occasion.sampleCards[featuredIndex % Math.max(1, occasion.sampleCards.length)];
 
-  const handleCopy = async (text: string) => {
+  const wording = (card: SampleCard) => questionDisplay(card.text, card.spanish, picker.language);
+  const featuredDisplay = featured && wording(featured);
+
+  const handleCopy = async ({ text, language }: ReturnType<typeof wording>) => {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedText(text);
+      captureAnalytics("occasion_sample_copied", { occasion: occasion.slug, language });
       toast.success("Copied question to clipboard");
       window.clearTimeout(copiedTimerRef.current);
       copiedTimerRef.current = window.setTimeout(() => setCopiedText(null), 2000);
@@ -138,7 +147,12 @@ function OccasionDetail({
                 {occasion.heroCopy}
               </p>
 
-              <div className="mt-8 flex flex-wrap items-center gap-3">
+              {occasion.sampleCards.some((card) => card.spanish) && (
+                <div className="mt-6">
+                  <LanguagePicker {...picker} />
+                </div>
+              )}
+              <div className="mt-6 flex flex-wrap items-center gap-3">
                 <Button
                   asChild
                   className="min-h-12 rounded-full px-7 text-base font-bold shadow-sm"
@@ -166,7 +180,7 @@ function OccasionDetail({
               </div>
             </div>
 
-            {featured && (
+            {featured && featuredDisplay && (
               <div className="deck-card mx-auto w-full max-w-md overflow-hidden">
                 <div
                   aria-hidden="true"
@@ -189,11 +203,11 @@ function OccasionDetail({
                     )}
                     <button
                       type="button"
-                      onClick={() => void handleCopy(featured.text)}
+                      onClick={() => void handleCopy(featuredDisplay)}
                       className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-card px-3 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground"
                       aria-label="Copy sample question"
                     >
-                      {copiedText === featured.text ? (
+                      {copiedText === featuredDisplay.text ? (
                         <>
                           <Check
                             className="size-3.5 text-emerald-500"
@@ -221,7 +235,7 @@ function OccasionDetail({
                       </span>
                     )}
                     <p className="text-xl font-bold leading-[1.32] tracking-[-0.02em] text-balance text-card-foreground sm:text-2xl">
-                      {featured.text}
+                      <QuestionWording display={featuredDisplay} />
                     </p>
                   </div>
 
@@ -271,6 +285,7 @@ function OccasionDetail({
 
               <div className="mt-8 grid gap-5 md:grid-cols-2">
                 {occasion.sampleCards.map((card) => {
+                  const display = wording(card);
                   return (
                     <article
                       key={card._id}
@@ -287,7 +302,7 @@ function OccasionDetail({
                           <span>{card.tone?.name}</span>
                         </div>
                         <p className="my-5 text-lg font-bold leading-snug tracking-[-0.015em] text-card-foreground">
-                          {card.text}
+                          <QuestionWording display={display} />
                         </p>
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-semibold text-muted-foreground">
@@ -295,11 +310,11 @@ function OccasionDetail({
                           </span>
                           <button
                             type="button"
-                            onClick={() => void handleCopy(card.text)}
-                            aria-label={`Copy: ${card.text}`}
+                            onClick={() => void handleCopy(display)}
+                            aria-label={`Copy: ${display.text}`}
                             className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-secondary/50 px-3 py-1 text-xs font-semibold text-foreground transition-colors hover:bg-secondary"
                           >
-                            {copiedText === card.text ? (
+                            {copiedText === display.text ? (
                               <>
                                 <Check
                                   className="size-3.5 text-emerald-500"

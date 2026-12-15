@@ -1,3 +1,5 @@
+import { LanguagePicker } from "@/components/QuestionLanguage";
+import { useQuestionLanguage } from "@/hooks/useQuestionLanguage";
 import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Doc, Id } from "../../../convex/_generated/dataModel";
@@ -26,6 +28,7 @@ function LikedQuestionsPageContent() {
   const { isSignedIn } = useAuth();
   const { openSignIn } = useClerk();
   useTheme();
+  const picker = useQuestionLanguage("liked");
   const { hideStyle, hideTone } = useHideTaxonomy();
   const [searchText, setSearchText] = useState("");
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
@@ -196,6 +199,7 @@ function LikedQuestionsPageContent() {
       <div className="relative h-full">
         <ModernQuestionCard
           question={question}
+          language={picker.language}
           isGenerating={false}
           isFavorite={likedQuestions.includes(question._id)}
           isHidden={hiddenQuestions.includes(question._id)}
@@ -292,6 +296,7 @@ function LikedQuestionsPageContent() {
                   onChange={(e) => setSearchText(e.target.value)}
                 />
               </div>
+              {questions.some((question) => question.spanish) && <LanguagePicker {...picker} />}
               <FeedFilterBar {...filterBar.barProps} hideActiveChips />
             </div>
 

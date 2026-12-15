@@ -1,3 +1,4 @@
+import { isQuestionLanguage, questionDisplay } from "../src/lib/questionLanguage.js";
 import type { VercelRequest, VercelResponse } from "./_lib/vercel.js";
 import { ImageResponse } from '@vercel/og';
 import React from 'react';
@@ -22,21 +23,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return;
     }
 
-    const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
+    const convexUrl = process.env.VITE_CONVEX_URL || process.env.CONVEX_URL || process.env.NEXT_PUBLIC_CONVEX_URL;
     if (!convexUrl) {
-      throw new Error('NEXT_PUBLIC_CONVEX_URL is not set');
+      throw new Error('Convex URL is not set');
     }
     const convex = new ConvexHttpClient(convexUrl.trim());
 
-    const questionInfo: any = await convex.query(api.core.questions.getQuestionForOgImage, { id: id as any });
+    const questionInfo = await convex.query(api.core.questions.getQuestionForOgImage, { id });
 
     if (!questionInfo) {
       res.status(404).send('Question not found ' + id + ' at ' + convexUrl);
       return;
     }
 
+    const { text } = questionDisplay(
+      questionInfo.text ?? "", questionInfo.spanish, isQuestionLanguage(req.query.lang) ? req.query.lang : "en",
+    );
     const {
-      text,
       styleName,
       styleColor,
       styleIcon,
@@ -272,7 +275,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                 'h2',
                 {
                   style: {
-                    fontSize: text.length > 100 ? '56px' : '72px', // Dynamic font size
+                    fontSize: text.length > 160
+                      ? Math.floor(Math.sqrt((imageUrl ? 470000 : 800000) / text.length))
+                      : text.length > 100 ? 56 : 72,
+                    whiteSpace: 'pre-wrap',
                     fontWeight: 800,
                     color: 'white',
                     lineHeight: 1.3,
@@ -302,7 +308,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     res.setHeader('Content-Type', 'image/png');
     // A held question may still be rejected, so its image must not outlive that for a year,
     // and image search must not index its unreviewed text.
-    res.setHeader('Cache-Control', questionInfo.heldForReview ? 'public, max-age=300' : 'public, max-age=31536000, immutable');
+    res.setHeader('Cache-Control', (questionInfo.heldForReview || req.query.lang) ? 'public, max-age=300' : 'public, max-age=31536000, immutable');
     if (questionInfo.heldForReview) res.setHeader('X-Robots-Tag', 'noindex');
     res.status(200).send(buffer);
   } catch (e: unknown) {

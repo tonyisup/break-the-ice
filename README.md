@@ -11,6 +11,30 @@ library questions, listed at `/occasions`, each with its own page at `/occasions
 `occasions` table ([`convex/admin/occasions.ts`](./convex/admin/occasions.ts)), and
 `internal/occasions:seedOccasions` copies in the eight decks the app first shipped with.
 
+### Spanish question cards
+
+The occasion picker, samples and decks support English, Español and Bilingual.
+The browser remembers the choice in `questionLanguage`. Shared links can request
+`?lang=es` or `?lang=both` without changing the recipient’s saved preference.
+Liked cards use the same question IDs and can be searched in either language.
+The general feed, app controls and Remix remain in English.
+
+The [starter translations](./convex/data/occasionSpanish.ts) are visible on exact
+English matches after deployment. No backfill, API key or translation call is needed.
+In **Admin → Occasions**, open a deck and select **Needs Spanish review**. Review
+the starter wording, edit or hide it, or add Spanish to a new question. The editor
+saves one override per question and language in `questionTranslations` across
+all decks. Hidden drafts and translations whose English has changed stay out of
+public responses. Readers see the English with a “Solo en inglés” note instead.
+Reload an already open deck to pick up editorial changes.
+
+With analytics consent, PostHog records `question_language_changed`,
+`occasion_sample_copied` and `occasion_card`. The last event includes the
+selected language, deck, view, position and action, including impressions and shares.
+These events omit question text.
+
+### Question curation
+
 The admin tools support question editing, generation, pruning review, and duplicate review.
 AI generation is implemented in the [generation runner](./convex/lib/generationRunner.ts).
 Every question is asked for with one short prompt, the [brief](./convex/lib/brief.ts): who the

@@ -35,7 +35,7 @@ export default function CookiePolicyPage() {
         <ul className="list-disc list-inside ml-4 mb-4 space-y-1">
           <li><strong>likedQuestions</strong>, <strong>hiddenQuestions</strong>, <strong>hiddenStyles</strong>, <strong>hiddenTones</strong>: The questions you liked and what you chose to hide.</li>
           <li><strong>questionHistory</strong>: The questions you have viewed.</li>
-          <li><strong>theme</strong>, <strong>storageLimitBehavior</strong>, <strong>defaultStyle</strong>, <strong>defaultTone</strong>: Your display and preference settings.</li>
+          <li><strong>theme</strong>, <strong>questionLanguage</strong>, <strong>storageLimitBehavior</strong>, <strong>defaultStyle</strong>, <strong>defaultTone</strong>: Your display and preference settings.</li>
         </ul>
         <p>You can remove these at any time by clearing your likes, history and hidden items in the app, or by clearing your browser&apos;s site data.</p>
 

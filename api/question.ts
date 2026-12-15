@@ -1,3 +1,4 @@
+import { isQuestionLanguage, languageSuffix, questionDisplay } from "../src/lib/questionLanguage.js";
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "../convex/_generated/api.js";
 import type { VercelRequest, VercelResponse } from "./_lib/vercel.js";
@@ -54,7 +55,12 @@ export default async function handler(
     }
 
     const baseUrl = `${protocol}://${host}`;
-    const questionText = question.text || question.customText || "";
+    const requested = request.query.lang;
+    const display = questionDisplay(
+      question.text || question.customText || "", question.spanish, isQuestionLanguage(requested) ? requested : "en",
+    );
+    const questionText = display.text;
+    const suffix = languageSuffix(display.language);
 
     // Remove existing og:* and twitter:* tags from index.html to avoid duplicates
     const existingTags = document.querySelectorAll('meta[property^="og:"], meta[name^="twitter:"]');
@@ -63,8 +69,8 @@ export default async function handler(
     const metaTags = [
       { property: "og:title", content: "Break the Ice(berg)" },
       { property: "og:description", content: questionText },
-      { property: "og:url", content: `${baseUrl}/question/${id}` },
-      { property: "og:image", content: `${baseUrl}/og-image/${id}.png` },
+      { property: "og:url", content: `${baseUrl}/question/${id}${suffix}` },
+      { property: "og:image", content: `${baseUrl}/og-image/${id}.png${suffix}` },
       { property: "og:image:width", content: "1080" },
       { property: "og:image:height", content: "1350" },
       { property: "og:type", content: "website" },
@@ -72,7 +78,7 @@ export default async function handler(
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: "Break the Ice(berg)" },
       { name: "twitter:description", content: questionText },
-      { name: "twitter:image", content: `${baseUrl}/og-image/${id}.png` },
+      { name: "twitter:image", content: `${baseUrl}/og-image/${id}.png${suffix}` },
     ];
 
     // A question held for review is unlisted: open by link, but not for search engines.
