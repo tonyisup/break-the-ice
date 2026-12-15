@@ -12,6 +12,7 @@ vi.mock("@convex/_generated/api", () => ({
   api: {
     admin: {
       occasions: {
+        saveSpanish: "saveSpanish",
         getOccasionAdmin: "getOccasionAdmin",
         listPickableQuestions: "listPickableQuestions",
         setOccasionStatus: "setOccasionStatus",
@@ -70,7 +71,7 @@ describe("admin occasion editor", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     for (const name of [
-      "setOccasionStatus", "deleteOccasion", "updateOccasion", "reorderOccasionSamples",
+      "saveSpanish", "setOccasionStatus", "deleteOccasion", "updateOccasion", "reorderOccasionSamples",
       "setOccasionSample", "removeOccasionQuestions", "addOccasionQuestions",
     ]) {
       mutations[name] = vi.fn().mockResolvedValue(name === "addOccasionQuestions" ? { added: 2, skipped: 0 } : null);
@@ -91,6 +92,22 @@ describe("admin occasion editor", () => {
         </Routes>
       </MemoryRouter>,
     );
+
+  it("publishes Spanish against the exact English shown to the editor", async () => {
+    renderEditor();
+    fireEvent.click(screen.getByRole("button", { name: "Add Spanish" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText(draft.questions[0].text)).toBeInTheDocument();
+    const publish = dialog.getByRole("button", { name: "Publish Spanish" });
+    expect(publish).toBeDisabled();
+    fireEvent.change(dialog.getByLabelText("Español"), { target: { value: " ¿Qué defenderías a toda costa? " } });
+    fireEvent.click(publish);
+    await waitFor(() => expect(mutations.saveSpanish).toHaveBeenCalledWith({
+      id: "o1", questionId: "q1", sourceText: draft.questions[0].text,
+      text: "¿Qué defenderías a toda costa?", published: true,
+    }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
 
   it("won't publish a draft until its blockers are fixed, and says what they are", () => {
     renderEditor();

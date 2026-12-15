@@ -34,12 +34,12 @@ export const useFilter = <T extends Doc<"questions"> | HistoryEntry>(
     if (!items) return [] as T[];
     const needle = searchText.toLowerCase();
     return items.filter((item) => {
-      const question: Doc<"questions"> = isHistoryEntry(item) ? item.question : item;
+      const question: Doc<"questions"> & { spanish?: string } = isHistoryEntry(item) ? item.question : item;
       if (!question) return false;
       // Personal and remixed questions keep their words in customText.
       const text = question.text ?? question.customText;
       if (!text) return false;
-      return text.toLowerCase().includes(needle) &&
+      return (text.toLowerCase().includes(needle) || !!question.spanish?.toLowerCase().includes(needle)) &&
         matches(style, question.styleId, question.styleSlug, question.style) &&
         matches(tone, question.toneId, question.toneSlug, question.tone) &&
         matches(topic, question.topicId, question.topicSlug, question.topic);

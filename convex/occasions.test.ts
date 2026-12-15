@@ -416,3 +416,60 @@ describe("final review fixes", () => {
     expect(page?.sampleCards).toHaveLength(6);
   });
 });
+
+describe("occasion Spanish", () => {
+  test("starter wording, reviewed edits and hidden drafts follow the same question across decks and links", async () => {
+    const { t, ids, admin, published } = await setup();
+    const id = await published();
+    await published("road-trip", "Road Trip");
+    const sourceText = "What smell instantly makes you happy?";
+    await t.run((ctx) => ctx.db.patch(ids.a, { text: undefined, customText: sourceText }));
+    const spanish = "¿Qué olor te alegra el día al instante?";
+    const list = () => t.query(api.core.occasions.listOccasions, {});
+    const first = () => t.query(api.core.occasions.getOccasion, { slug: "first-date" });
+    const deck = () => t.query(api.core.occasions.getOccasionDeck, { slug: "road-trip", count: 3 });
+    const shared = () => t.query(api.core.questions.getQuestionById, { id: ids.a });
+    const forReview = async () => (await admin.query(api.admin.occasions.getOccasionAdmin, { id }))?.questions[0].spanish;
+    expect((await list())[0].previewSpanish).toBe(spanish);
+    expect((await first())?.sampleCards[0].spanish).toBe(spanish);
+    expect(await forReview()).toEqual({ text: spanish, status: "starter" });
+
+    const edit = { id, questionId: ids.a, sourceText, text: " ¿Qué aroma te pone de buenas? ", published: true };
+    await admin.mutation(api.admin.occasions.saveSpanish, edit);
+    const expected = { _id: ids.a, text: sourceText, spanish: edit.text.trim() };
+    expect((await deck())?.questions.find((q) => q._id === ids.a)).toMatchObject(expected);
+    expect(await shared()).toMatchObject(expected);
+    expect(await t.query(api.core.questions.getQuestionForOgImage, { id: ids.a })).toMatchObject({ spanish: edit.text.trim() });
+    expect(await t.query(api.core.questions.getQuestionsByIds, { ids: [ids.a] })).toMatchObject([expected]);
+    expect(await forReview()).toMatchObject({ status: "published" });
+
+    await admin.mutation(api.admin.occasions.saveSpanish, { ...edit, published: false });
+    expect((await list())[0].previewSpanish).toBeUndefined();
+    expect((await first())?.sampleCards[0].spanish).toBeUndefined();
+    expect((await deck())?.questions.some((q) => q.spanish)).toBe(false);
+    expect(await shared()).not.toHaveProperty("spanish");
+    expect(await forReview()).toEqual({ text: edit.text.trim(), status: "hidden" });
+    expect(await t.run((ctx) => ctx.db.query("questionTranslations").collect())).toHaveLength(1);
+    await admin.mutation(api.admin.questions.deleteQuestion, { id: ids.a });
+    expect(await t.run((ctx) => ctx.db.query("questionTranslations").collect())).toHaveLength(0);
+  });
+
+  test("only admins can translate public deck questions, and changed sources require review", async () => {
+    const { t, ids, admin, published } = await setup();
+    const id = await published();
+    const edit = { id, questionId: ids.c, sourceText: "Coffee or tea?", text: "¿Café o té?", published: true };
+    const save = api.admin.occasions.saveSpanish;
+    await expect(t.withIdentity(READER).mutation(save, edit)).rejects.toThrow("Not an admin");
+    await expect(admin.mutation(save, { ...edit, text: "  " })).rejects.toThrow("1 to 500");
+    await expect(admin.mutation(save, { ...edit, questionId: ids.privateQ })).rejects.toThrow("no longer public");
+    await admin.mutation(save, edit);
+    await t.run((ctx) => ctx.db.patch(ids.c, { text: "Tea or hot chocolate?" }));
+    await expect(admin.mutation(save, edit)).rejects.toThrow("English changed");
+    expect(await t.query(api.core.questions.getQuestionById, { id: ids.c })).not.toHaveProperty("spanish");
+    const review = await admin.query(api.admin.occasions.getOccasionAdmin, { id });
+    expect(review?.questions[2].spanish).toEqual({ text: edit.text, status: "outdated" });
+    await t.run((ctx) => ctx.db.patch(ids.c, { status: "pending" }));
+    await expect(admin.mutation(save, edit)).rejects.toThrow("no longer public");
+    expect(await t.query(api.core.questions.getQuestionById, { id: ids.c })).toBeNull();
+  });
+});

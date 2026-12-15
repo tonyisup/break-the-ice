@@ -84,6 +84,23 @@ describe('QuestionPage like analytics', () => {
     expect(context.addLikedQuestion).toHaveBeenCalledWith('q1');
   });
 
+  it("opens a shared language without replacing the recipient's setting", () => {
+    mockUseStorageContext.mockReturnValue(storage("session"));
+    (useQuery as Mock).mockImplementation((ref: Parameters<typeof getFunctionName>[0]) =>
+      getFunctionName(ref) === "core/questions:getQuestionById"
+        ? { _id: "q1", text: "Coffee or tea?", spanish: "¿Café o té?" }
+        : undefined);
+    window.localStorage.setItem("questionLanguage", "both");
+    render(<MemoryRouter initialEntries={["/question/q1?lang=es"]}><QuestionPage /></MemoryRouter>);
+    expect(screen.getByText("¿Café o té?")).toBeInTheDocument();
+    expect(screen.queryByText("Coffee or tea?")).toBeNull();
+    expect(window.localStorage.getItem("questionLanguage")).toBe("both");
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "en" } });
+    expect(screen.getByText("Coffee or tea?")).toBeInTheDocument();
+    expect(window.localStorage.getItem("questionLanguage")).toBe("en");
+    window.localStorage.removeItem("questionLanguage");
+  });
+
   it('omits an empty session id', async () => {
     mockUseStorageContext.mockReturnValue(storage(''));
     render(<MemoryRouter><QuestionPage /></MemoryRouter>);

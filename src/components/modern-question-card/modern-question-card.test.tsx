@@ -202,3 +202,23 @@ it("does not report an error when native sharing is cancelled", async () => {
   await waitFor(() => expect(share).toHaveBeenCalled());
   expect(mocks.error).not.toHaveBeenCalled();
 });
+
+it.each(["es", "both"] as const)("shares the visible wording and language in %s mode", async (language) => {
+  const spanish = "¿Qué detalle te hizo sonreír hoy?";
+  const share = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { share });
+  renderCard({ question: { ...question, spanish }, language });
+  expect(screen.getByText(spanish)).toHaveAttribute("lang", "es");
+  expect(Boolean(screen.queryByText(question.text!))).toBe(language === "both");
+  fireEvent.click(screen.getByRole("button", { name: "Share question" }));
+  await waitFor(() => expect(share).toHaveBeenCalledWith(expect.objectContaining({
+    text: language === "es" ? spanish : `${question.text}\n\n${spanish}`,
+    url: `${window.location.origin}/question/question1?lang=${language}`,
+  })));
+});
+
+it("keeps an untranslated card readable and labels the fallback", () => {
+  renderCard({ language: "es" });
+  expect(screen.getByText(question.text!)).toHaveAttribute("lang", "en");
+  expect(screen.getByText("Solo en inglés")).toHaveAttribute("lang", "es");
+});

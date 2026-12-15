@@ -1,3 +1,5 @@
+import { languageSuffix, questionDisplay, type QuestionLanguage } from "@/lib/questionLanguage";
+import { QuestionWording } from "@/components/QuestionLanguage";
 import { isQuestionPublic } from "../../../convex/lib/questionAccess";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Heart, Share2, ThumbsDown, TrashIcon } from "@/components/ui/icons/icons";
@@ -16,7 +18,8 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 interface ModernQuestionCardProps {
-  question: Doc<"questions"> | null;
+  question: (Doc<"questions"> & { spanish?: string }) | null;
+  language?: QuestionLanguage;
   isGenerating: boolean;
   isFavorite: boolean;
   isHidden?: boolean;
@@ -54,6 +57,7 @@ interface ModernQuestionCardProps {
 
 export function ModernQuestionCard({
   question,
+  language = "en",
   isGenerating,
   isFavorite,
   isHidden = false,
@@ -187,16 +191,18 @@ export function ModernQuestionCard({
       color: tone.color,
     });
   };
+  const display = questionDisplay(question?.text ?? question?.customText ?? "", question?.spanish, language);
   const handleShare = async () => {
     if (!question) return;
 
-    const shareUrl = `${window.location.origin}/question/${question._id}`;
+    const suffix = languageSuffix(display.language);
+    const shareUrl = `${window.location.origin}/question/${question._id}${suffix}`;
 
     try {
       if (typeof navigator.share === "function") {
         await navigator.share({
           title: "Break the Ice(berg)",
-          text: question.text ?? question.customText,
+          text: display.text,
           url: shareUrl,
         });
         onShare?.();
@@ -270,6 +276,7 @@ export function ModernQuestionCard({
               question && (
                 <CardBodyMorph notice={hiddenNotice}>
                   <QuestionContent
+                    display={display}
                     question={question}
                     style={style}
                     tone={tone}
@@ -366,6 +373,7 @@ const LoadingSpinner = ({ gradient }: { gradient: string[] }) => {
 };
 
 interface QuestionContentProps {
+  display: ReturnType<typeof questionDisplay>;
   question: Doc<"questions">;
   style?: Doc<"styles"> | null;
   tone?: Doc<"tones"> | null;
@@ -386,6 +394,7 @@ interface QuestionContentProps {
 }
 
 const QuestionContent = ({
+  display,
   question,
   style,
   tone,
@@ -464,10 +473,10 @@ const QuestionContent = ({
   const toneSlug = typeof question.tone === "string" ? question.tone.trim() : "";
   const hasStyle = !!style || styleSlug.length > 0;
   const hasTone = !!tone || toneSlug.length > 0;
-  const questionText = question.text ?? question.customText ?? "";
+  const questionText = display.text;
 
   // Scale typography gently so short prompts feel bold and long ones breathe comfortably.
-  const questionSizeClass = questionImageUrl
+  const questionSizeClass = questionImageUrl || display.secondary
     ? "text-lg sm:text-xl"
     : questionText.length <= 75
       ? "text-2xl sm:text-[1.65rem]"
@@ -514,7 +523,10 @@ const QuestionContent = ({
         )}
 
         {/* Center stage: Topic eyebrow, optional image, and balanced question text */}
-        <div className="flex flex-1 flex-col items-center justify-center px-2 py-7 text-center sm:px-4 sm:py-9 min-h-[180px]">
+        <div className={cn(
+          "flex min-h-[180px] flex-1 flex-col items-center justify-center px-2 text-center sm:px-4",
+          display.secondary ? "py-4 sm:py-6" : "py-7 sm:py-9",
+        )}>
           {topic && (
             <button
               type="button"
@@ -546,7 +558,7 @@ const QuestionContent = ({
               "font-bold tracking-[-0.02em] leading-[1.32] text-balance text-card-foreground",
             )}
           >
-            {questionText}
+            <QuestionWording display={display} />
           </h2>
         </div>
 

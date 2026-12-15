@@ -1467,6 +1467,28 @@ describe('InfiniteScrollPage', () => {
       expect(screen.queryByRole('button', { name: /load more/i })).toBeNull();
     });
 
+    it('switches languages without refetching, losing progress or leaving the deck', async () => {
+      mockSearchParams = new URLSearchParams('occasion=first-date');
+      render(<InfiniteScrollPage />);
+      await screen.findAllByTestId('modern-question-card');
+      const picker = screen.getByRole('combobox', { name: /question language/i });
+      fireEvent.change(picker, { target: { value: 'es' } });
+      expect((await latestCardProps()).language).toBe('es');
+      expect(mockCaptureAnalytics).toHaveBeenCalledWith('question_language_changed', {
+        language: 'es', surface: 'deck', occasion: 'first-date',
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Deck' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Pass question' }));
+      await waitFor(() => expect(screen.getByTestId('deck-progress')).toHaveTextContent('Card 2 of 3'));
+      fireEvent.change(picker, { target: { value: 'both' } });
+      expect((await latestCardProps()).language).toBe('both');
+      expect(screen.getByTestId('deck-progress')).toHaveTextContent('Card 2 of 3');
+      expect(deckQuery).toHaveBeenCalledTimes(1);
+      expect(window.localStorage.getItem('questionLanguage')).toBe('both');
+      window.localStorage.removeItem('questionLanguage');
+      window.localStorage.removeItem('occasionViewMode');
+    });
+
     it('shuffles the deck again from the end panel', async () => {
       mockSearchParams = new URLSearchParams('occasion=first-date');
       window.scrollTo = vi.fn();

@@ -13,6 +13,7 @@ import { ensureAdmin } from "../auth.js";
 import { calculateAverageEmbedding } from "../lib/embeddings.js";
 import { fingerprintText } from "../lib/promptArchitecture.js";
 import { findSessionUser } from "../lib/users.js";
+import { publicSpanish, translatedQuestion } from "../lib/questionTranslations.js";
 import { canReadQuestion, isQuestionPublic, isReadableByLink, isRetiredQuestion, withoutVerdict } from "../lib/questionAccess.js";
 import { resolveTaxonomySlug } from "../lib/taxonomyLookup.js";
 import { removeQuestionReferences } from "../lib/questionReferences.js";
@@ -419,7 +420,7 @@ export const getQuestionsByIds = query({
 				visibleQuestions.push(question);
 			}
 		}
-		return visibleQuestions.map(withoutVerdict);
+		return Promise.all(visibleQuestions.map((question) => translatedQuestion(ctx, question)));
 	},
 });
 
@@ -539,7 +540,7 @@ export const getQuestionById = query({
 			const user = identity
 				? await findSessionUser(ctx, identity)
 				: null;
-			return (await canReadQuestion(ctx, question, user?._id)) ? withoutVerdict(question) : null;
+			return (await canReadQuestion(ctx, question, user?._id)) ? translatedQuestion(ctx, question) : null;
 		} catch {
 			return null;
 		}
@@ -564,6 +565,7 @@ export const getQuestionForOgImage = query({
 	returns: v.union(
 		v.object({
 			text: v.optional(v.string()),
+			spanish: v.optional(v.string()),
 			styleName: v.string(),
 			styleColor: v.string(),
 			styleIcon: v.string(),
@@ -606,6 +608,7 @@ export const getQuestionForOgImage = query({
 
 		return {
 			text: shownWording(question),
+			spanish: await publicSpanish(ctx, question),
 			styleName: styleDoc?.name || "General",
 			styleColor: styleDoc?.color || "#000000",
 			styleIcon: styleDoc?.icon || "CircleQuestionMark",

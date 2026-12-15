@@ -4,7 +4,7 @@ import type { MutationCtx } from "../_generated/server.js";
 /*
  * What a question leaves behind when it is hard-deleted.
  *
- * Rows that only make sense for a live question are removed: its embeddings (vector search
+ * Rows that only make sense for a live question are removed: translations, embeddings (vector search
  * keeps returning them), per-user state (seen, liked, hidden, sent), pending pruning reviews
  * and pending duplicate groups (neither can be resolved once a member is gone), and its place in
  * any occasion deck. History is kept: analytics events, approved or rejected reviews,
@@ -60,6 +60,10 @@ export async function removeQuestionReferences(
 	questionId: Id<"questions">,
 	pendingGroups?: Doc<"duplicateDetections">[],
 ): Promise<void> {
+	const translations = await ctx.db
+		.query("questionTranslations")
+		.withIndex("by_question_language", (q) => q.eq("questionId", questionId))
+		.collect();
 	const embeddings = await ctx.db
 		.query("question_embeddings")
 		.withIndex("by_questionId", (q) => q.eq("questionId", questionId))
@@ -72,7 +76,7 @@ export async function removeQuestionReferences(
 		.query("pruning")
 		.withIndex("by_questionId_and_status", (q) => q.eq("questionId", questionId).eq("status", "pending"))
 		.collect();
-	for (const row of [...embeddings, ...userQuestions, ...pendingPruning]) {
+	for (const row of [...translations, ...embeddings, ...userQuestions, ...pendingPruning]) {
 		await ctx.db.delete(row._id);
 	}
 

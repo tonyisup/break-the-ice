@@ -1,3 +1,4 @@
+import type { QuestionLanguage } from "@/lib/questionLanguage";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
@@ -35,6 +36,7 @@ export interface SwipeInteractionPayload {
 }
 
 export interface SwipeDeckProps {
+  language?: QuestionLanguage;
   occasion: OccasionSummary;
   otherOccasions: readonly OccasionSummary[];
   source: QuestionQueueSource;
@@ -82,6 +84,7 @@ function isInsideDialog(target: EventTarget | null): boolean {
 }
 
 export function SwipeDeck({
+  language,
   occasion,
   otherOccasions,
   source,
@@ -534,6 +537,7 @@ export function SwipeDeck({
               >
                 <ModernQuestionCard
                   variant="deck"
+                  language={language}
                   isGenerating={false}
                   question={question}
                   isFavorite={likedQuestions.includes(question._id)}

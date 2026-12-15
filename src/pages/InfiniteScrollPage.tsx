@@ -1,3 +1,5 @@
+import { LanguagePicker } from "@/components/QuestionLanguage";
+import { useQuestionLanguage } from "@/hooks/useQuestionLanguage";
 import { useQuery, useConvex, useMutation, useAction } from "convex/react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../convex/_generated/api";
@@ -110,6 +112,7 @@ export default function InfiniteScrollPage() {
   // A style, tone or topic filter is a different feed: the URL clean-up below drops the occasion.
   const activeOccasion = hasExplicitFilter ? undefined : matchedOccasion;
   const activeOccasionSlug = activeOccasion?.slug ?? null;
+  const picker = useQuestionLanguage("deck", activeOccasionSlug ?? undefined);
   const effectiveStyleParam = anchoredStyleParam || null;
   const effectiveToneParam = anchoredToneParam || null;
   const effectiveTopicParam = anchoredTopicParam || null;
@@ -436,6 +439,15 @@ export default function InfiniteScrollPage() {
     }) => {
       // Signed-in events are attributed to the account; anonymous events wait for analytics consent.
       if (!user.isSignedIn && (!hasConsented || !localSessionId)) return;
+      if (payload.surface === "occasion" && hasConsented) {
+        captureAnalytics("occasion_card", {
+          occasion: payload.occasionSlug,
+          language: picker.language,
+          view: payload.uiMode,
+          action: payload.action,
+          position: payload.position,
+        });
+      }
       void Promise.resolve(
         recordQuestionInteraction({
           eventId: payload.eventId ?? createClientId(),
@@ -455,7 +467,7 @@ export default function InfiniteScrollPage() {
         }),
       ).catch((error) => console.error("Error recording question interaction:", error));
     },
-    [user.isSignedIn, hasConsented, localSessionId, recordQuestionInteraction],
+    [user.isSignedIn, hasConsented, localSessionId, recordQuestionInteraction, picker.language],
   );
   // Mirrors the check in logQuestionInteraction, so a card is marked as logged only once it is.
   const canLogInteractions = Boolean(user.isSignedIn || (hasConsented && localSessionId));
@@ -1783,10 +1795,9 @@ export default function InfiniteScrollPage() {
               onSelect={handleSelectOccasion}
             />
             {activeOccasion && !allStylesBlocked && !allTonesBlocked && (
-              <div className="mx-auto flex w-full max-w-md items-center justify-between gap-3">
-                <span className="truncate text-xs font-semibold text-muted-foreground">
-                  {activeOccasion.name}
-                </span>
+              <div className="mx-auto flex w-full max-w-md flex-wrap items-center justify-between gap-2">
+                <span className="sr-only truncate text-xs font-semibold text-muted-foreground sm:not-sr-only">{activeOccasion.name}</span>
+                <LanguagePicker {...picker} />
                 <DeckViewToggle
                   mode={occasionViewMode}
                   onChange={handleOccasionViewModeChange}
@@ -1842,6 +1853,7 @@ export default function InfiniteScrollPage() {
           {isOccasionDeckMode && savedListsLoading && <div role="status">Loading your preferences…</div>}
           {isOccasionDeckMode && activeOccasion && !savedListsLoading && (
             <SwipeDeck
+              language={picker.language}
               key={deckInstanceId}
               occasion={activeOccasion}
               otherOccasions={publishedOccasions ?? []}
@@ -1924,6 +1936,7 @@ export default function InfiniteScrollPage() {
                   className="w-full"
                 >
                   <ModernQuestionCard
+                    language={activeOccasion ? picker.language : "en"}
                     isGenerating={false}
                     question={question}
                     isFavorite={likedQuestions.includes(question._id)}

@@ -57,6 +57,7 @@ type DeckQuestion = {
   _id: Id<"questions">;
   text: string;
   status: string;
+  spanish?: { text: string; status: "starter" | "published" | "hidden" | "outdated" } | null;
   isPublic: boolean;
   isSample: boolean;
   totalLikes: number;
@@ -486,11 +487,19 @@ function DeckQuestions({ occasion }: { occasion: AdminOccasion }) {
   const removeQuestions = useMutation(api.admin.occasions.removeOccasionQuestions);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [search, setSearch] = React.useState("");
+  const [editing, setEditing] = React.useState<DeckQuestion | null>(null);
+  const [needsReview, setNeedsReview] = React.useState(false);
+  const publicQuestions = occasion.questions.filter((question) => question.isPublic);
+  const reviewed = publicQuestions.filter((question) => question.spanish?.status === "published").length;
   const [picking, setPicking] = React.useState(false);
 
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
-  const visible = occasion.questions.filter((question) => words.every((word) => question.text.toLowerCase().includes(word)));
-  const hiddenCount = occasion.questions.length - occasion.questions.filter((question) => question.isPublic).length;
+  const visible = occasion.questions.filter((question) => {
+    if (needsReview && (!question.isPublic || question.spanish?.status === "published")) return false;
+    const searchText = [question.text, question.spanish?.text].join(" ").toLowerCase();
+    return words.every((word) => searchText.includes(word));
+  });
+  const hiddenCount = occasion.questions.length - publicQuestions.length;
 
   // Forget selections of questions that have left the deck.
   React.useEffect(() => {
@@ -544,7 +553,7 @@ function DeckQuestions({ occasion }: { occasion: AdminOccasion }) {
         <p className="text-sm text-muted-foreground">No questions yet. Add some from the library.</p>
       ) : (
         <>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
             <Input
               placeholder="Search this deck"
               aria-label="Search this deck"
@@ -552,6 +561,12 @@ function DeckQuestions({ occasion }: { occasion: AdminOccasion }) {
               onChange={(event) => setSearch(event.target.value)}
               className="sm:max-w-xs"
             />
+            {publicQuestions.length > 0 && (
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox checked={needsReview} onChange={() => setNeedsReview(!needsReview)} />
+                Needs Spanish review ({publicQuestions.length - reviewed})
+              </label>
+            )}
             {selected.size > 0 && (
               <div className="flex items-center gap-2">
                 <span className="text-sm text-muted-foreground">{selected.size} selected</span>
@@ -583,6 +598,23 @@ function DeckQuestions({ occasion }: { occasion: AdminOccasion }) {
                       {question.totalLikes} · {question.totalShows} views
                     </span>
                   </div>
+                  {question.isPublic && (
+                    <>
+                      {question.spanish && <p lang="es" className="text-sm">{question.spanish.text}</p>}
+                      <button
+                        type="button"
+                        className="min-h-8 text-xs font-semibold text-primary underline-offset-4 hover:underline"
+                        onClick={() => setEditing(question)}
+                      >
+                        {question.spanish ? {
+                          starter: "Review Spanish · visible",
+                          published: "Edit Spanish · reviewed",
+                          outdated: "Review Spanish · English changed",
+                          hidden: "Edit Spanish · hidden",
+                        }[question.spanish.status] : "Add Spanish"}
+                      </button>
+                    </>
+                  )}
                 </div>
                 <Button
                   variant="ghost"
@@ -611,6 +643,9 @@ function DeckQuestions({ occasion }: { occasion: AdminOccasion }) {
         </>
       )}
 
+      {editing && (
+        <SpanishEditor question={editing} occasionId={occasion._id} onClose={() => setEditing(null)} />
+      )}
       <AddQuestionsDialog
         open={picking}
         onOpenChange={setPicking}
@@ -618,6 +653,70 @@ function DeckQuestions({ occasion }: { occasion: AdminOccasion }) {
         inDeck={new Set<string>(occasion.questionIds)}
       />
     </Section>
+  );
+}
+
+function SpanishEditor({ question, occasionId, onClose }: {
+  question: DeckQuestion;
+  occasionId: Id<"occasions">;
+  onClose: () => void;
+}) {
+  const saveSpanish = useMutation(api.admin.occasions.saveSpanish);
+  const [text, setText] = React.useState(question.spanish?.text ?? "");
+  const [saving, setSaving] = React.useState(false);
+  const visible = question.spanish?.status === "starter" || question.spanish?.status === "published";
+
+  const save = async (published: boolean) => {
+    setSaving(true);
+    try {
+      await saveSpanish({
+        id: occasionId,
+        questionId: question._id,
+        sourceText: question.text,
+        text: text.trim(),
+        published,
+      });
+      toast.success(published ? "Spanish published" : "Spanish saved and hidden");
+      onClose();
+    } catch (error) {
+      toast.error(errorMessage(error, "Couldn’t save the translation"));
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose(); }}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Spanish translation</DialogTitle>
+          <DialogDescription>Changes apply everywhere this question appears.</DialogDescription>
+        </DialogHeader>
+        <p className="text-sm font-medium" lang="en">{question.text}</p>
+        {question.spanish?.status === "outdated" && (
+          <p className="text-sm text-muted-foreground">The English changed. Spanish is hidden until you publish it again.</p>
+        )}
+        <label className="block space-y-2 text-sm font-semibold">
+          <span lang="es">Español</span>
+          <Textarea
+            lang="es"
+            value={text}
+            disabled={saving}
+            maxLength={500}
+            rows={4}
+            onChange={(event) => setText(event.target.value)}
+            className="font-normal"
+          />
+        </label>
+        <DialogFooter className="gap-2">
+          <Button variant="outline" disabled={saving || !text.trim()} onClick={() => void save(false)}>
+            {visible ? "Save and hide" : "Save draft"}
+          </Button>
+          <Button disabled={saving || !text.trim()} onClick={() => void save(true)}>
+            {visible ? "Save as reviewed" : "Publish Spanish"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
