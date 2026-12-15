@@ -34,6 +34,7 @@ removed in v0.8.0.0, and their tables and fields left the schema in v0.8.1.0.
 
 ## Documentation
 
+- [Occasion swipe controls, feed ranking and how to compare Deck and Scroll](./docs/designs/occasion-swipe-and-curation.md)
 - [Generation eval: test a prompt or model change against the baseline (dev only)](./evals/README.md)
 
 ## Development
@@ -81,6 +82,7 @@ The following variables need to be set in your [Convex Dashboard](https://dashbo
 *   `NEWSLETTER_SENDING_ENABLED`: Set to `true` on production only. Without it, a deployment never sends the scheduled newsletter.
 *   `NEWSLETTER_TEST_RECIPIENTS`: Optional, for dev. Comma-separated addresses that **Send Daily Newsletter** in the admin may email from a deployment without `NEWSLETTER_SENDING_ENABLED`.
 *   `DEV_DATA_CLEANUP_ENABLED`: Set to `true` on dev only. Never set it on production. It allows the clean-up below.
+*   `FEED_CURATION_ENABLED` is optional. Set it to `false` to turn off personalized feed ranking and AI style and tone weighting. Interaction logging continues.
 
 #### After copying production data into dev
 

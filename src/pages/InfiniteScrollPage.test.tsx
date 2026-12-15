@@ -1,10 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { StrictMode } from 'react';
+import { isValidElement, StrictMode } from 'react';
 import { act, fireEvent, render, waitFor, screen, within } from '@testing-library/react';
 import InfiniteScrollPage from './InfiniteScrollPage';
 import { useQuery, useConvex, useAction, useMutation } from 'convex/react';
 import { ModernQuestionCard } from '@/components/modern-question-card';
-import { NewsletterCard } from '@/components/newsletter-card/NewsletterCard';
 import { ConvexError } from 'convex/values';
 import { toast } from 'sonner';
 import { ERROR_CODES, ERROR_MESSAGES, MAX_FEED_GENERATION_COUNT } from '../../convex/constants';
@@ -52,7 +51,9 @@ vi.mock('@/components/header', () => ({
 }));
 
 vi.mock('@/components/modern-question-card', () => ({
-  ModernQuestionCard: vi.fn(() => <div data-testid="modern-question-card">Card</div>),
+  ModernQuestionCard: vi.fn((props: any) => (
+    <div data-testid="modern-question-card" data-card-id={props.question?._id}>Card</div>
+  )),
 }));
 
 vi.mock('@clerk/clerk-react', () => ({
@@ -90,6 +91,7 @@ vi.mock('../../convex/_generated/api', () => ({
       users: { getCurrentUser: 'getCurrentUser' },
       topics: { getTopics: 'getTopics', getActiveTakeoverTopics: 'getActiveTakeoverTopics' },
       occasions: { listOccasions: 'listOccasions', getOccasionDeck: 'getOccasionDeck' },
+      interactions: { recordQuestionInteraction: 'recordQuestionInteraction' },
     }
   },
 }));
@@ -132,14 +134,20 @@ describe('InfiniteScrollPage', () => {
       addLikedQuestion: vi.fn(),
       removeLikedQuestion: vi.fn(),
       addHiddenQuestion: vi.fn(),
+      removeHiddenQuestion: vi.fn(),
       addQuestionToHistory: vi.fn(),
+      hasConsented: true,
+      sessionId: 'test-session',
+      likedLimit: 100,
+      hiddenLimit: 100,
+      storageLimitBehavior: 'block',
       defaultStyle: 'style1',
       defaultTone: 'tone1',
     });
 
     // Mock IntersectionObserver
     global.IntersectionObserver = class IntersectionObserver {
-      constructor(callback: any) { }
+      constructor(_callback: any) { }
       observe() { }
       unobserve() { }
       disconnect() { }
@@ -313,7 +321,13 @@ describe('InfiniteScrollPage', () => {
       addLikedQuestion: vi.fn(),
       removeLikedQuestion: vi.fn(),
       addHiddenQuestion: vi.fn(),
+      removeHiddenQuestion: vi.fn(),
       addQuestionToHistory: vi.fn(),
+      hasConsented: true,
+      sessionId: 'test-session',
+      likedLimit: 100,
+      hiddenLimit: 100,
+      storageLimitBehavior: 'block',
       defaultStyle: 'style1',
       defaultTone: 'tone1',
     });
@@ -338,7 +352,13 @@ describe('InfiniteScrollPage', () => {
       addLikedQuestion: vi.fn(),
       removeLikedQuestion: vi.fn(),
       addHiddenQuestion: vi.fn(),
+      removeHiddenQuestion: vi.fn(),
       addQuestionToHistory: vi.fn(),
+      hasConsented: true,
+      sessionId: 'test-session',
+      likedLimit: 100,
+      hiddenLimit: 100,
+      storageLimitBehavior: 'block',
       defaultStyle: 'style1',
       defaultTone: 'tone1',
     });
@@ -608,6 +628,57 @@ describe('InfiniteScrollPage', () => {
     expect(generateAction.mock.calls.map(([asked]) => asked.count)).toEqual([MAX_FEED_GENERATION_COUNT]);
   });
 
+  it('keeps the first personalized batch in server order and logs feed actions and hide reversals', async () => {
+    const ranked = [{ ...mockQuestions[0], text: 'A longer, higher ranked question' }, mockQuestions[1]];
+    const action = vi.fn().mockResolvedValue({ questions: ranked, personalized: true });
+    const record = vi.fn().mockResolvedValue(null);
+    (useConvex as any).mockReturnValue({ action });
+    (useMutation as any).mockImplementation((name: string) =>
+      name === 'recordQuestionInteraction' ? record : vi.fn().mockResolvedValue(null));
+    render(<InfiniteScrollPage />);
+    await waitFor(() => expect(screen.getAllByTestId('modern-question-card')).toHaveLength(2));
+    const props = vi.mocked(ModernQuestionCard).mock.calls.slice(-2)[0][0];
+    expect(props.question?._id).toBe('q1');
+    expect(action.mock.calls[0][1].sessionId).toBeUndefined();
+    await act(async () => { props.onToggleFavorite(); props.onShare?.(); props.onToggleHidden?.(); });
+    const hidden = record.mock.calls.find(([event]) => event.action === 'hide')?.[0];
+    expect(hidden).toMatchObject({ surface: 'feed', questionId: 'q1', position: 0, uiMode: 'scroll' });
+    const notice = vi.mocked(ModernQuestionCard).mock.calls.slice(-2)[0][0].hiddenNotice;
+    if (!isValidElement<{ onUndo: () => void }>(notice)) throw new Error('Expected the hide notice');
+    await act(async () => { notice.props.onUndo(); });
+    expect(record.mock.calls.map(([e]) => e.action)).toEqual(['like', 'share', 'hide', 'undo']);
+    expect(record.mock.calls.at(-1)?.[0]).toMatchObject({ reversesEventId: hidden.eventId, position: 0 });
+  });
+
+  it('loads the anonymous feed during a staggered Convex rollout', async () => {
+    mockUseAuth.mockReturnValue({ isSignedIn: false, isLoaded: true });
+    mockUseStorageContext.mockReturnValue({ ...mockUseStorageContext(), hasConsented: true });
+    const action = vi.fn()
+      .mockRejectedValueOnce(new Error("ArgumentValidationError: Object contains extra field `sessionId` that is not in the validator."))
+      .mockResolvedValueOnce(mockQuestions);
+    (useConvex as any).mockReturnValue({ action });
+    render(<InfiniteScrollPage />);
+    await screen.findAllByTestId('modern-question-card');
+    expect(action).toHaveBeenCalledTimes(2);
+    expect(action.mock.calls[1][1]).not.toHaveProperty('sessionId');
+    expect(action.mock.calls[0][1]).toEqual({ ...action.mock.calls[1][1], sessionId: 'test-session' });
+  });
+
+  it.each([false, true])('uses anonymous feedback only with consent (%s)', async (hasConsented) => {
+    mockUseAuth.mockReturnValue({ isSignedIn: false, isLoaded: true });
+    mockUseStorageContext.mockReturnValue({ ...mockUseStorageContext(), hasConsented });
+    const action = vi.fn().mockResolvedValue(mockQuestions);
+    const record = vi.fn().mockResolvedValue(null);
+    (useConvex as any).mockReturnValue({ action });
+    (useMutation as any).mockImplementation((name: string) =>
+      name === 'recordQuestionInteraction' ? record : vi.fn().mockResolvedValue(null));
+    render(<InfiniteScrollPage />);
+    await screen.findAllByTestId('modern-question-card');
+    expect(action.mock.calls[0][1].sessionId).toBe(hasConsented ? 'test-session' : undefined);
+    await act(async () => { vi.mocked(ModernQuestionCard).mock.calls[0][0].onShare?.(); });
+    expect(record).toHaveBeenCalledTimes(hasConsented ? 1 : 0);
+  });
+
   it('sorts the first batch of questions by text length', async () => {
     const questionsWithDifferentLengths = [
       { _id: 'q1', text: 'This is a long question text', style: 'style1', tone: 'tone1' },
@@ -700,7 +771,7 @@ describe('InfiniteScrollPage', () => {
       action: actionMock,
     });
 
-    const { rerender } = render(
+    render(
       <InfiniteScrollPage />
     );
 
@@ -1398,7 +1469,7 @@ describe('InfiniteScrollPage', () => {
 
     it('shuffles the deck again from the end panel', async () => {
       mockSearchParams = new URLSearchParams('occasion=first-date');
-      window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
+      window.scrollTo = vi.fn();
       render(<InfiniteScrollPage />);
 
       fireEvent.click(await screen.findByRole('button', { name: /shuffle again/i }));
@@ -1518,6 +1589,162 @@ describe('InfiniteScrollPage', () => {
         'feed_load',
         expect.objectContaining({ occasion: 'first-date', library_count: 3, generation_requested: 0 }),
       ));
+    });
+
+    const cardIds = () => screen.queryAllByTestId('modern-question-card').map(card => card.getAttribute('data-card-id'));
+
+    it('keeps Undo for a deck decision across a round trip through Scroll', async () => {
+      const recordInteractionMock = vi.fn().mockResolvedValue(null);
+      (useMutation as any).mockImplementation((mutationFn: any) =>
+        mutationFn === 'recordQuestionInteraction' ? recordInteractionMock : vi.fn().mockResolvedValue(null));
+      mockSearchParams = new URLSearchParams('occasion=first-date');
+      window.localStorage.setItem('occasionViewMode', 'deck');
+      render(<InfiniteScrollPage />);
+      expect(await screen.findByTestId('deck-progress')).toHaveTextContent('Card 1 of 3');
+      fireEvent.click(screen.getByRole('button', { name: 'Pass question' }));
+      await waitFor(() => expect(screen.getByTestId('deck-progress')).toHaveTextContent('Card 2 of 3'));
+      const pass = recordInteractionMock.mock.calls.map(([payload]) => payload).find(payload => payload.action === 'pass');
+
+      const group = screen.getByRole('group', { name: /deck view mode/i });
+      fireEvent.click(within(group).getByRole('button', { name: /scroll/i }));
+      await waitFor(() => expect(cardIds()).toEqual(['q1', 'q2', 'q3']));
+      fireEvent.click(within(group).getByRole('button', { name: /deck/i }));
+      expect(await screen.findByTestId('deck-progress')).toHaveTextContent('Card 2 of 3');
+
+      fireEvent.click(screen.getByRole('button', { name: /undo/i }));
+      await waitFor(() => expect(screen.getByTestId('deck-progress')).toHaveTextContent('Card 1 of 3'));
+      expect(recordInteractionMock).toHaveBeenCalledWith(expect.objectContaining({
+        action: 'undo', questionId: 'q1', position: 0, deckRunId: pass.deckRunId, reversesEventId: pass.eventId,
+      }));
+      window.localStorage.removeItem('occasionViewMode');
+    });
+
+    it('brings back a card hidden in Scroll with its Undo after a round trip through Deck', async () => {
+      mockSearchParams = new URLSearchParams('occasion=first-date');
+      const storage = mockUseStorageContext();
+      const view = render(<InfiniteScrollPage />);
+      await waitFor(() => expect(cardIds()).toEqual(['q1', 'q2', 'q3']));
+      const propsFor = (id: string) => (ModernQuestionCard as any).mock.calls.map(([props]: any[]) => props)
+        .filter((props: any) => props.question?._id === id).at(-1);
+      act(() => { propsFor('q2').onToggleHidden(); });
+      mockUseStorageContext.mockReturnValue({ ...storage, hiddenQuestions: ['q2'] });
+      view.rerender(<InfiniteScrollPage />);
+      expect(propsFor('q2').hiddenNotice).toBeTruthy();
+
+      const group = screen.getByRole('group', { name: /deck view mode/i });
+      fireEvent.click(within(group).getByRole('button', { name: /deck/i }));
+      await screen.findByTestId('deck-progress');
+      expect(cardIds()).not.toContain('q2');
+      fireEvent.click(within(group).getByRole('button', { name: /scroll/i }));
+      await waitFor(() => expect(cardIds()).toEqual(['q1', 'q2', 'q3']));
+      expect(propsFor('q2').hiddenNotice).toBeTruthy();
+      window.localStorage.removeItem('occasionViewMode');
+    });
+
+    it('neither saves nor logs a Scroll like refused by a full list', async () => {
+      const recordInteractionMock = vi.fn().mockResolvedValue(null);
+      (useMutation as any).mockImplementation((mutationFn: any) =>
+        mutationFn === 'recordQuestionInteraction' ? recordInteractionMock : vi.fn().mockResolvedValue(null));
+      const storage = mockUseStorageContext();
+      mockUseStorageContext.mockReturnValue({ ...storage, likedQuestions: ['x1', 'x2'], likedLimit: 2 });
+      render(<InfiniteScrollPage />);
+      const props = await latestCardProps();
+      await act(async () => { props.onToggleFavorite(); });
+      expect(storage.addLikedQuestion).not.toHaveBeenCalled();
+      expect(recordInteractionMock).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'like' }));
+    });
+
+    it('discards a late Scroll response after a round trip through Deck', async () => {
+      mockSearchParams = new URLSearchParams('occasion=first-date');
+      let finish!: (value: unknown) => void;
+      deckQuery.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+        .mockResolvedValueOnce({ questions: mockQuestions.slice(1, 3), remaining: 0 });
+      render(<InfiniteScrollPage />);
+      await waitFor(() => expect(deckQuery).toHaveBeenCalledTimes(1));
+      const group = screen.getByRole('group', { name: /deck view mode/i });
+      fireEvent.click(within(group).getByRole('button', { name: /deck/i }));
+      await screen.findByTestId('deck-progress');
+      fireEvent.click(within(group).getByRole('button', { name: /scroll/i }));
+      await act(async () => { finish({ questions: mockQuestions.slice(0, 3), remaining: 0 }); });
+      expect(screen.getAllByTestId('modern-question-card')).toHaveLength(2);
+      window.localStorage.removeItem('occasionViewMode');
+    });
+
+    it('waits for saved lists and keeps hidden cards out of both view transfers', async () => {
+      mockSearchParams = new URLSearchParams('occasion=first-date');
+      window.localStorage.setItem('occasionViewMode', 'deck');
+      const storage = mockUseStorageContext();
+      mockUseStorageContext.mockReturnValue({ ...storage, savedListsLoading: true });
+      const view = render(<InfiniteScrollPage />);
+      expect(deckQuery).not.toHaveBeenCalled();
+      mockUseStorageContext.mockReturnValue(storage);
+      view.rerender(<InfiniteScrollPage />);
+      await screen.findByTestId('deck-progress');
+      const group = screen.getByRole('group', { name: /deck view mode/i });
+      mockUseStorageContext.mockReturnValue({ ...storage, hiddenQuestions: ['q1'] });
+      view.rerender(<InfiniteScrollPage />);
+      fireEvent.click(within(group).getByRole('button', { name: /scroll/i }));
+      await waitFor(() => expect(cardIds()).toEqual(['q2', 'q3']));
+      mockUseStorageContext.mockReturnValue({ ...storage, hiddenQuestions: ['q1', 'q2'] });
+      view.rerender(<InfiniteScrollPage />);
+      fireEvent.click(within(group).getByRole('button', { name: /deck/i }));
+      expect(await screen.findByTestId('deck-progress')).toHaveTextContent('Card 1 of 1');
+      expect(cardIds()).toEqual(['q3']);
+      expect(deckQuery).toHaveBeenCalledTimes(1);
+      window.localStorage.removeItem('occasionViewMode');
+    });
+
+    it('switches an active occasion between Scroll and Deck modes without refetching and logs interactions', async () => {
+      const recordInteractionMock = vi.fn().mockResolvedValue(null);
+      const recordAnalyticsMock = vi.fn().mockResolvedValue(null);
+      (useMutation as any).mockImplementation((mutationFn: any) => {
+        if (mutationFn === 'recordQuestionInteraction') return recordInteractionMock;
+        if (mutationFn === 'recordAnalytics') return recordAnalyticsMock;
+        return vi.fn().mockResolvedValue(null);
+      });
+
+      mockSearchParams = new URLSearchParams('occasion=first-date');
+      render(<InfiniteScrollPage />);
+
+      // Starts in Scroll mode (jsdom has no coarse pointer) and shows the Deck/Scroll toggle.
+      expect(await screen.findAllByTestId('modern-question-card')).toHaveLength(3);
+      const modeGroup = screen.getByRole('group', { name: /deck view mode/i });
+      expect(within(modeGroup).getByRole('button', { name: /scroll/i })).toHaveAttribute('aria-pressed', 'true');
+      expect(deckQuery).toHaveBeenCalledTimes(1);
+
+      // Switch Scroll -> Deck: reuses already-loaded cards without another query.
+      fireEvent.click(within(modeGroup).getByRole('button', { name: /deck/i }));
+      expect(await screen.findByTestId('deck-progress')).toHaveTextContent('Card 1 of 3');
+      expect(deckQuery).toHaveBeenCalledTimes(1);
+      expect(window.localStorage.getItem('occasionViewMode')).toBe('deck');
+
+      // Pass card 1 in Deck mode -> advances to card 2 and records a deck pass interaction.
+      fireEvent.click(screen.getByRole('button', { name: 'Pass question' }));
+      await waitFor(() => expect(screen.getByTestId('deck-progress')).toHaveTextContent('Card 2 of 3'));
+      expect(recordInteractionMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          questionId: 'q1',
+          surface: 'occasion',
+          occasionSlug: 'first-date',
+          uiMode: 'deck',
+          action: 'pass',
+          inputMethod: 'button',
+          position: 0,
+        }),
+      );
+
+      // Switch Deck -> Scroll: preserves the deck's cards and aims Scroll at the deck's card.
+      const scrolledTo: (string | null)[] = [];
+      Element.prototype.scrollIntoView = function (this: Element) {
+        scrolledTo.push(this.getAttribute('data-question-id'));
+      };
+      try {
+        fireEvent.click(within(modeGroup).getByRole('button', { name: /scroll/i }));
+        await waitFor(() => expect(cardIds()).toEqual(['q1', 'q2', 'q3']));
+        await waitFor(() => expect(scrolledTo).toEqual(['q2']));
+      } finally {
+        delete (Element.prototype as Partial<Element>).scrollIntoView;
+      }
     });
   });
 });

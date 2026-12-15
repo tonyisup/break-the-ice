@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server.js";
 import { internal } from "../_generated/api.js";
 import type { Doc } from "../_generated/dataModel.js";
+import { sampleAttribute, userPreferenceProfile } from "../lib/feedCuration.js";
 import { normalizeSelectionSeed } from "../lib/random.js";
 import { defaultQualityRubric, defaultToneAxesValue, latestActiveVersion } from "../lib/taxonomy.js";
 import { DEFAULT_TONE_COLOR, DEFAULT_TONE_ICON } from "../core/tones.js";
@@ -123,7 +124,7 @@ export const updateQuestionsWithMissingToneIds = internalMutation({
       if (!question.toneId && question.tone) {
         const tone = await ctx.db
           .query("tones")
-          .withIndex("by_slug", (q) => q.eq("slug", question.tone!))
+          .withIndex("by_slug", (q) => q.eq("slug", question.tone))
           .first();
         if (tone) {
           await ctx.db.patch(question._id, {
@@ -178,6 +179,7 @@ export const getRandomToneForUserId = internalQuery({
   args: {
     userId: v.id("users"),
     seed: v.optional(v.number()),
+    personalize: v.optional(v.boolean()),
   },
   returns: v.nullable(toneFields),
   handler: async (ctx, args) => {
@@ -214,7 +216,7 @@ export const getRandomToneForUserId = internalQuery({
     }
 
     const seed = normalizeSelectionSeed(args.seed);
-    const index = Math.floor(seed * visible.length) % visible.length;
-    return visible[index];
+    const profile = args.personalize === false ? null : await userPreferenceProfile(ctx, args.userId);
+    return sampleAttribute(visible, bySlug, profile?.toneId, seed);
   },
 });

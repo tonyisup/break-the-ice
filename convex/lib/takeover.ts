@@ -1,8 +1,7 @@
 import { QueryCtx } from "../_generated/server.js";
 import { latestActiveVersion } from "./taxonomy.js";
 
-export async function getActiveTakeoverTopicsHelper(ctx: QueryCtx) {
-  const now = Date.now();
+export async function getActiveTakeoverTopicsHelper(ctx: QueryCtx, now = Date.now()) {
   const topics = await ctx.db
     .query("topics")
     .withIndex("by_takeoverStartDate_takeoverEndDate_order", (t) => t.lt("takeoverStartDate", now))

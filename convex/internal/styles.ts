@@ -3,6 +3,7 @@ import { internalMutation, internalQuery } from "../_generated/server.js";
 import { internal } from "../_generated/api.js";
 import { styleFields, mapStyle } from "../lib/styleHelpers.js";
 import type { Doc } from "../_generated/dataModel.js";
+import { sampleAttribute, userPreferenceProfile } from "../lib/feedCuration.js";
 import { normalizeSelectionSeed } from "../lib/random.js";
 import { latestActiveVersion } from "../lib/taxonomy.js";
 
@@ -69,7 +70,7 @@ export const updateQuestionsWithMissingStyleIds = internalMutation({
       if (!question.styleId && question.style) {
         const style = await ctx.db
           .query("styles")
-          .withIndex("by_slug", (q) => q.eq("slug", question.style!))
+          .withIndex("by_slug", (q) => q.eq("slug", question.style))
           .first();
 
         if (style) {
@@ -104,6 +105,7 @@ export const getRandomStyleForUserId = internalQuery({
   args: {
     userId: v.id("users"),
     seed: v.optional(v.number()),
+    personalize: v.optional(v.boolean()),
   },
   returns: v.nullable(v.object(styleFields)),
   handler: async (ctx, args) => {
@@ -129,7 +131,7 @@ export const getRandomStyleForUserId = internalQuery({
     const visible = active.filter((s) => !hiddenSlugs.has(s.slug));
     if (visible.length === 0) return null;
     const seed = normalizeSelectionSeed(args.seed);
-    const index = Math.floor(seed * visible.length) % visible.length;
-    return visible[index];
+    const profile = args.personalize === false ? null : await userPreferenceProfile(ctx, args.userId);
+    return sampleAttribute(visible, bySlug, profile?.styleId, seed);
   },
 });

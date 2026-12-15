@@ -46,6 +46,10 @@ interface ModernQuestionCardProps {
   onDelete?: () => void;
   /** When set, the card morphs into this notice, keeping its border and accent edge. */
   hiddenNotice?: ReactNode;
+  /** "deck" omits the footer Like button because the swipe deck action bar owns it. */
+  variant?: "feed" | "deck";
+  /** Notifies an outer swipe shell when card flip or remix modal should lock dragging. */
+  onDragLockChange?: (locked: boolean) => void;
 }
 
 export function ModernQuestionCard({
@@ -70,6 +74,9 @@ export function ModernQuestionCard({
   imageUrl,
   onDelete,
   hiddenNotice,
+  variant = "feed",
+  onDragLockChange,
+  onShare,
 }: ModernQuestionCardProps) {
   const cardRef = useRef<HTMLDivElement>(null);
   const [isFlipped, setIsFlipped] = useState(false);
@@ -110,6 +117,11 @@ export function ModernQuestionCard({
     setIsFlipped(false);
     setIsRemixOpen(false);
   }, [question?._id]);
+
+  // Notify outer gesture containers when flipping or remixing should lock drag.
+  useEffect(() => {
+    onDragLockChange?.(isFlipped || isRemixOpen);
+  }, [isFlipped, isRemixOpen, onDragLockChange]);
 
   // The back face shares the card's grid cell, so it would hold the card open. CardBodyMorph's
   // layout effect runs first and has already read the full height by the time this clears it.
@@ -187,9 +199,11 @@ export function ModernQuestionCard({
           text: question.text ?? question.customText,
           url: shareUrl,
         });
+        onShare?.();
       } else {
         await navigator.clipboard.writeText(shareUrl);
         toast.success("Question link copied");
+        onShare?.();
       }
     } catch (error) {
       if (error instanceof Error && error.name !== "AbortError") {
@@ -197,6 +211,7 @@ export function ModernQuestionCard({
         try {
           await navigator.clipboard.writeText(shareUrl);
           toast.success("Sharing didn't work, so the link was copied instead");
+          onShare?.();
         } catch {
           toast.error("Couldn’t share the question. Copy this link instead:", {
             description: shareUrl,
@@ -277,6 +292,7 @@ export function ModernQuestionCard({
                     topic={topic}
                     imageUrl={imageUrl}
                     onDelete={onDelete}
+                    showLikeButton={variant !== "deck"}
                   />
                 </CardBodyMorph>
               )
@@ -366,6 +382,7 @@ interface QuestionContentProps {
   topic?: any;
   imageUrl?: string | null;
   onDelete?: () => void;
+  showLikeButton?: boolean;
 }
 
 const QuestionContent = ({
@@ -385,6 +402,7 @@ const QuestionContent = ({
   topic: providedTopic,
   imageUrl,
   onDelete,
+  showLikeButton = true,
 }: QuestionContentProps) => {
   const {
     likedQuestions,
@@ -555,27 +573,29 @@ const QuestionContent = ({
 
       {/* Dedicated footer action dock: uniform buttons cleanly separated from the card face */}
       <div className="flex items-stretch justify-around gap-1 border-t border-border/70 bg-muted/35 px-2.5 py-2">
-        <button
-          type="button"
-          onClick={handleLike}
-          disabled={disabled}
-          title={isFavorite ? "Unlike question" : "Like question"}
-          className={cn(
-            "flex min-h-11 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
-            isFavorite ? "text-rose-600 dark:text-rose-400" : "text-muted-foreground hover:text-foreground",
-            shakeHeart && "motion-safe:animate-shake",
-          )}
-          aria-label={isFavorite ? "Unlike question" : "Like question"}
-          aria-pressed={isFavorite}
-        >
-          <Heart
-            size={20}
-            className={isFavorite ? "fill-current" : undefined}
-          />
-          <span className="text-[11px] font-semibold leading-none">
-            {isFavorite ? "Liked" : "Like"}
-          </span>
-        </button>
+        {showLikeButton && (
+          <button
+            type="button"
+            onClick={handleLike}
+            disabled={disabled}
+            title={isFavorite ? "Unlike question" : "Like question"}
+            className={cn(
+              "flex min-h-11 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+              isFavorite ? "text-rose-600 dark:text-rose-400" : "text-muted-foreground hover:text-foreground",
+              shakeHeart && "motion-safe:animate-shake",
+            )}
+            aria-label={isFavorite ? "Unlike question" : "Like question"}
+            aria-pressed={isFavorite}
+          >
+            <Heart
+              size={20}
+              className={isFavorite ? "fill-current" : undefined}
+            />
+            <span className="text-[11px] font-semibold leading-none">
+              {isFavorite ? "Liked" : "Like"}
+            </span>
+          </button>
+        )}
 
         {onToggleHidden && (
           <button
