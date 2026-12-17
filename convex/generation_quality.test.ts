@@ -1462,7 +1462,7 @@ describe("every path that writes questions sends the short brief", () => {
   ];
 
   test.each(PATHS)(
-    "%s sends the brief's instructions and opens with the style's and tone's lines, with nothing from the old prompt, and its run is labelled brief-v2",
+    "%s sends the brief's instructions and opens with the style's and tone's lines, with nothing from the old prompt, and its run is labelled brief-v3",
     async (_path, purpose, generate) => {
       const s = await app();
       create.mockResolvedValue(completion(THREE_QUESTIONS) as never);
@@ -1477,7 +1477,7 @@ describe("every path that writes questions sends the short brief", () => {
       for (const old of OLD_PROMPT) expect(`${system.content}\n${user.content}`).not.toContain(old);
       // The run names the wording that wrote its prompt, and no blueprint.
       expect((await savedRuns(s)).map((run) => [run.purpose, run.status, run.promptLabel, run.blueprintId, run.assembledPrompt])).toEqual([
-        [purpose, "succeeded", "brief-v2", undefined, `${BRIEF_SYSTEM_PROMPT}\n\n${user.content}`],
+        [purpose, "succeeded", "brief-v3", undefined, `${BRIEF_SYSTEM_PROMPT}\n\n${user.content}`],
       ]);
     },
   );
@@ -1539,7 +1539,7 @@ describe("every path that writes questions sends the short brief", () => {
   // fails_when=the action stops accepting blueprintSlug, or builds the prompt or the run's record from the blueprint named;
   // why_new=no test here sends blueprintSlug, so taking the argument away would break an open admin page with nothing failing;
   // seam=none; no_claim=what the older page does with the answer, or how long the argument is kept.
-  test("an admin page loaded before the deploy, which still names a blueprint, generates with the brief, and its run records brief-v2 and no blueprint", async () => {
+  test("an admin page loaded before the deploy, which still names a blueprint, generates with the brief, and its run records brief-v3 and no blueprint", async () => {
     const s = await app();
     create.mockResolvedValue(completion(questionsJson("What made you laugh this week?")) as never);
 
@@ -1558,7 +1558,7 @@ describe("every path that writes questions sends the short brief", () => {
     expect(await s.t.run(async (ctx) => (await ctx.db.query("promptBlueprints").collect()).map((blueprint) => blueprint.slug))).toEqual(["icebreaker-default"]);
     for (const old of OLD_PROMPT) expect(`${system.content}\n${user.content}`).not.toContain(old);
     expect((await savedRuns(s)).map((run) => [run._id, run.purpose, run.status, run.promptLabel, run.blueprintId])).toEqual([
-      [preview.runId, "admin_preview", "succeeded", "brief-v2", undefined],
+      [preview.runId, "admin_preview", "succeeded", "brief-v3", undefined],
     ]);
   });
 

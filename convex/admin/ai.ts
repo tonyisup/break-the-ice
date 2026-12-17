@@ -259,12 +259,14 @@ async function requestQuiverSvg(questionText: string, apiKey: string, instructio
 export const startDuplicateDetection = action({
 	args: {
 		threshold: v.optional(v.number()),
+		checkBorderline: v.optional(v.boolean()),
 	},
 	returns: v.id("duplicateDetectionProgress"),
 	handler: async (ctx, args): Promise<Id<"duplicateDetectionProgress">> => {
 		await ensureAdmin(ctx);
 		return await ctx.runAction(internal.internal.ai.detectDuplicateQuestionsStreaming, {
 			threshold: args.threshold,
+			checkBorderline: args.checkBorderline,
 		}) as Id<"duplicateDetectionProgress">;
 	},
 });

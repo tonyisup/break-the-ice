@@ -35,3 +35,21 @@ export const reviewSnapshot = v.object({
   heldForReview: v.optional(v.boolean()),
   reviewRevision: v.optional(v.number()),
 });
+
+export const duplicateCategory = v.union(
+  v.literal("exact"),
+  v.literal("paraphrase"),
+  v.literal("same_answers"),
+  v.literal("distinct"),
+);
+export const duplicateLabels = {
+  exact: "Exact duplicate",
+  paraphrase: "Same question, different wording",
+  same_answers: "Likely to get the same answers",
+  distinct: "Same topic, different questions",
+} as const;
+
+export function categoryForReason(reason: string) {
+  return (Object.keys(duplicateLabels) as Array<keyof typeof duplicateLabels>)
+    .find(key => duplicateLabels[key] === reason);
+}

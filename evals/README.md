@@ -11,7 +11,7 @@ compared against a baseline. Phase 0 of the AI overhaul plan.
   preview, so nothing is added to the library). Records what the save step would do with each
   question (code checks, exact duplicates), its 5 nearest public library questions by embedding,
   a hash of the prompt and the label of the wording that wrote it (`promptLabel`, which is
-  `brief-v2` today), the library's size, and every model call dev recorded for the run
+  `brief-v3` today), the library's size, and every model call dev recorded for the run
   (including the generator's own retries). Rerun to retry failed seeds; failed attempts stay in
   the record.
 - `score.mjs <run>`: scores the run with Jev (needs `TYPESAFE_API_KEY`): the quality and safety

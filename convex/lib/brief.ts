@@ -10,7 +10,7 @@ import { editorialReasonLabels } from "./questionReviewValidators.js";
  * Recorded on every run the brief wrote, so runs made with different wording can be told
  * apart. Bump it with the system prompt or the fixed lines of the user prompt.
  */
-export const BRIEF_PROMPT_LABEL = "brief-v2";
+export const BRIEF_PROMPT_LABEL = "brief-v3";
 
 /** How many of the owner's decisions one prompt shows. */
 export const BRIEF_KEPT_EXAMPLES = 10;
@@ -71,6 +71,7 @@ export function briefEntry(doc: Described & { form?: string }): string {
 }
 
 export type BriefExamples = {
+  duplicateExamples?: Array<{ pair: string[]; label: string }>;
   /** Public questions of the style in the shared library. */
   kept: string[];
   /** Retired questions of the style, each with the reviewer's reasons. */
@@ -134,6 +135,10 @@ export function buildBriefPrompts(args: {
       const why = reasons.flatMap((reason) => (REASONS_IN_WORDS as Record<string, string>)[reason] ?? []).join("; ");
       lines.push(`- ${quote(text)}${why ? ` (${why})` : ""}`);
     }
+  }
+  if (examples.duplicateExamples?.length) {
+    lines.push("", "Reviewed pairs in this style. Avoid repeating an idea or inviting the same answers. A shared topic is fine when the questions ask for different things.");
+    for (const { pair, label } of examples.duplicateExamples) lines.push(`- ${label}: ${quote(pair[0])} / ${quote(pair[1])}`);
   }
   const otherStyles = examples.otherStyles.slice(0, BRIEF_OTHER_STYLE_EXAMPLES);
   if (otherStyles.length) {

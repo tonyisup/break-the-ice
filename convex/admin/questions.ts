@@ -1,3 +1,4 @@
+import { categoryForReason } from "../lib/questionReviewValidators.js";
 import { findSessionUser } from "../lib/users.js";
 import { ConvexError, v } from "convex/values";
 import { mutation, query, action, internalMutation, MutationCtx } from "../_generated/server.js";
@@ -745,7 +746,7 @@ export const getCompletedDuplicateDetections = query({
 
 // Reviewer identity comes from auth, never from a client-supplied email.
 export const updateDuplicateDetectionStatus = mutation({
-    args: { detectionId: v.id("duplicateDetections"), status: v.literal("rejected"), rejectReason: v.string() },
+    args: { detectionId: v.id("duplicateDetections"), status: v.literal("rejected"), rejectReason: v.string(), note: v.optional(v.string()) },
     returns: v.null(),
     handler: async (ctx, args) => {
         const reviewer = await ensureAdmin(ctx);
@@ -759,7 +760,7 @@ export const updateDuplicateDetectionStatus = mutation({
             throw new Error("Group membership is stale. Reload before reviewing.");
         }
         await ctx.db.patch(detection._id, { status: "rejected", reviewedBy: reviewer.tokenIdentifier, reviewedAt: Date.now(), rejectReason: reason });
-        await recordReview(ctx, questions.filter((q): q is Doc<"questions"> => q !== null), { reviewer: reviewer.tokenIdentifier, reason, outcome: "reject_duplicates", source: "duplicates", detectionId: detection._id, undoable: true });
+        await recordReview(ctx, questions.filter((q): q is Doc<"questions"> => q !== null), { reviewer: reviewer.tokenIdentifier, reason, duplicateCategory: categoryForReason(reason), duplicateNote: args.note?.trim() ? reviewReason(args.note) : undefined, outcome: "reject_duplicates", source: "duplicates", detectionId: detection._id, undoable: true });
         return null;
     },
 });
@@ -772,6 +773,7 @@ export const deleteDuplicateQuestions = mutation({
         questionIdsToDelete: v.array(v.id("questions")),
         keepQuestionId: v.id("questions"),
         reason: v.string(),
+        note: v.optional(v.string()),
         expectedRevisions: v.array(v.object({ questionId: v.id("questions"), revision: v.number() })),
     },
     returns: v.null(),
@@ -808,7 +810,7 @@ export const deleteDuplicateQuestions = mutation({
             await ctx.scheduler.runAfter(0, internal.internal.questions.syncQuestionEmbeddingFilters, { questionId: question._id });
         }
         await ctx.db.patch(detection._id, { status: "approved", reviewedAt: Date.now(), reviewedBy: reviewer.tokenIdentifier });
-        await recordReview(ctx, questions, { reviewer: reviewer.tokenIdentifier, reason, outcome: "duplicates", source: "duplicates", detectionId: detection._id, undoable: true });
+        await recordReview(ctx, questions, { reviewer: reviewer.tokenIdentifier, reason, duplicateCategory: categoryForReason(reason), duplicateNote: args.note?.trim() ? reviewReason(args.note) : undefined, outcome: "duplicates", source: "duplicates", detectionId: detection._id, undoable: true });
         return null;
     },
 });

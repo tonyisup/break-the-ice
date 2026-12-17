@@ -1,3 +1,4 @@
+import { calibrate, reviewedPairs } from "../lib/duplicateFeedback.js";
 import { v } from "convex/values";
 import { mutation, query } from "../_generated/server.js";
 import { ensureAdmin } from "../auth.js";
@@ -174,4 +175,15 @@ export const getLatestDuplicateDetectionProgress = query({
 			.first();
 		return progress;
 	},
+});
+
+export const reviewCalibration = query({
+  args: {},
+  returns: v.union(v.null(), v.object({
+    cutoff: v.number(), hits: v.number(), falseAlarms: v.number(), positives: v.number(), negatives: v.number(),
+  })),
+  handler: async ctx => {
+    await ensureAdmin(ctx);
+    return calibrate(await reviewedPairs(ctx));
+  },
 });

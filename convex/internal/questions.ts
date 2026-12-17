@@ -1,3 +1,4 @@
+import { publicLibraryText, reviewedPairs, examplesForPrompt } from "../lib/duplicateFeedback.js";
 import { v, type ObjectType } from "convex/values";
 import { findSessionUser } from "../lib/users.js";
 import { rankFeed, userPreferenceProfile } from "../lib/feedCuration.js";
@@ -140,6 +141,7 @@ export const getAllQuestionsForDuplicateDetection = internalQuery({
 export const saveDuplicateDetection = internalMutation({
 	args: {
 		questionIds: v.array(v.id("questions")),
+		expectedText: v.optional(v.array(v.string())),
 		reason: v.string(),
 		confidence: v.number(),
 	},
@@ -148,8 +150,10 @@ export const saveDuplicateDetection = internalMutation({
 		// Detection runs across many batches in an action, so a member can be deleted between
 		// the batch read and this save.
 		const liveIds: typeof args.questionIds = [];
-		for (const questionId of args.questionIds) {
-			if (await ctx.db.get(questionId)) liveIds.push(questionId);
+		for (const [index, questionId] of args.questionIds.entries()) {
+			const question = await ctx.db.get(questionId);
+			if (args.expectedText && (question?.duplicateOf || publicLibraryText(question) !== args.expectedText[index])) return null;
+			if (question) liveIds.push(questionId);
 		}
 		if (liveIds.length < 2) return null;
 		const { questionIds: sortedIds, uniqueKey } = duplicateGroup(liveIds);
@@ -1295,4 +1299,40 @@ export const markUserQuestionAsSent = internalMutation({
 		});
 		return true;
 	},
+});
+
+// Only this query can supply wording to the optional AI pass. Avoid sending
+// already queued/reviewed pairs and choose only live shared library questions.
+export const borderlineContext = internalQuery({
+  args: { candidates: v.array(v.object({
+    first: v.id("questions"), second: v.id("questions"), score: v.number(),
+  })) },
+  returns: v.object({
+    examples: v.array(v.object({ pair: v.array(v.string()), label: v.string() })),
+    candidates: v.array(v.object({
+      first: v.id("questions"), second: v.id("questions"), score: v.number(), pair: v.array(v.string()),
+    })),
+  }),
+  handler: async (ctx, { candidates }) => {
+    const examples = examplesForPrompt(await reviewedPairs(ctx));
+    const eligible = [];
+    if (examples.length) {
+      for (const candidate of candidates.slice(0, 80)) {
+        const { first, second } = candidate;
+        const { uniqueKey } = duplicateGroup([first, second]);
+        const existing = await ctx.db.query("duplicateDetections")
+          .withIndex("by_uniqueKey", q => q.eq("uniqueKey", uniqueKey)).first();
+        if (existing) continue;
+        const a = await ctx.db.get(first);
+        const b = await ctx.db.get(second);
+        if (a?.duplicateOf || b?.duplicateOf) continue;
+        const left = publicLibraryText(a);
+        const right = publicLibraryText(b);
+        if (!left || !right) continue;
+        eligible.push({ ...candidate, pair: [left, right] });
+        if (eligible.length === 12) break;
+      }
+    }
+    return { examples, candidates: eligible };
+  },
 });

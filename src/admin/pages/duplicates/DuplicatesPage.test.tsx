@@ -41,6 +41,7 @@ const groups = [1, 2].map((group) => ({
 const resolve = vi.fn();
 const reject = vi.fn();
 const edit = vi.fn();
+const scan = vi.fn();
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -67,7 +68,7 @@ beforeEach(() => {
     if (name.endsWith(":updateQuestion")) return edit;
     return vi.fn();
   });
-  (useAction as any).mockReturnValue(vi.fn());
+  (useAction as any).mockReturnValue(scan);
   resolve.mockResolvedValue(null);
   reject.mockResolvedValue(null);
   edit.mockResolvedValue(null);
@@ -208,4 +209,34 @@ it("keeps a failed edit open and restores Save and Discard controls", async () =
   expect(save).toBeEnabled();
   expect(discard).toBeEnabled();
   expect(draft).toBeEnabled();
+});
+
+it("keeps the optional note separate from the selected reason", async () => {
+  render(<DuplicatesPage />);
+  const reason = "Same topic, different questions";
+  fireEvent.click(screen.getAllByRole("button", { name: reason })[1]);
+  fireEvent.change(screen.getAllByLabelText("Optional duplicate review note")[1], {
+    target: { value: "One asks about childhood." },
+  });
+  fireEvent.click(screen.getAllByRole("button", { name: "Reject detection" })[1]);
+  await waitFor(() => expect(reject).toHaveBeenCalledWith({
+    detectionId: "group2", status: "rejected", rejectReason: reason, note: "One asks about childhood.",
+  }));
+});
+
+it("lets the admin apply the suggestion and opt in to the extra check", async () => {
+  const original = vi.mocked(useQuery).getMockImplementation()!;
+  (useQuery as any).mockImplementation((ref: any) =>
+    getFunctionName(ref).endsWith(":reviewCalibration")
+      ? { cutoff: 0.97, hits: 6, positives: 7, falseAlarms: 1, negatives: 5 }
+      : original(ref),
+  );
+  render(<DuplicatesPage />);
+  expect(screen.getByText(/6 of 7 duplicates and 1 of 5 distinct pairs/)).toBeInTheDocument();
+  const ai = screen.getByRole("checkbox", { name: /Use AI/ });
+  expect(ai).not.toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "Use suggested cutoff" }));
+  fireEvent.click(ai);
+  fireEvent.click(screen.getByRole("button", { name: "Scan for Duplicates" }));
+  await waitFor(() => expect(scan).toHaveBeenCalledWith({ threshold: 0.97, checkBorderline: true }));
 });

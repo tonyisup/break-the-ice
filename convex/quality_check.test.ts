@@ -1461,7 +1461,7 @@ describe("a generation's run names the wording that wrote its prompt", () => {
     const checkRunId = await s.t.mutation(internal.internal.generation.createGenerationRun, { ...run, purpose: "quality_check" });
 
     expect((await runs(s)).map((row) => [row._id, row.purpose, row.promptLabel, row.blueprintId])).toEqual([
-      [feedRunId, "feed", "brief-v2", undefined],
+      [feedRunId, "feed", "brief-v3", undefined],
       [checkRunId, "quality_check", undefined, undefined],
     ]);
   });
