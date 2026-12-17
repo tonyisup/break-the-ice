@@ -105,6 +105,23 @@ it("keeps selection inside its own group and sends only that group's members", a
   ).not.toBeInTheDocument();
 });
 
+it("resolves with a preset without typing or changing another group's reason", async () => {
+  render(<DuplicatesPage />);
+  const reasons = screen.getAllByLabelText("Review reason");
+  fireEvent.click(screen.getByRole("radio", { name: "Keep Question 1a" }));
+  fireEvent.click(screen.getAllByRole("button", { name: "Exact duplicate" })[0]);
+  expect(reasons[0]).toHaveValue("Exact duplicate");
+  expect(reasons[1]).toHaveValue("");
+  expect(resolve).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getAllByRole("button", { name: "Resolve duplicates" })[0]);
+  await waitFor(() =>
+    expect(resolve).toHaveBeenCalledWith(
+      expect.objectContaining({ detectionId: "group1", reason: "Exact duplicate" }),
+    ),
+  );
+});
+
 it("requires a reason even after selecting the retained question", () => {
   render(<DuplicatesPage />);
   fireEvent.click(screen.getByRole("radio", { name: "Keep Question 1a" }));

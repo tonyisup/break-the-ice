@@ -24,6 +24,13 @@ import { Slider } from "@/components/ui/slider"
 import { Label } from "@/components/ui/label"
 import { QuestionReviewHistory } from "@/admin/components/QuestionReviewHistory"
 
+const reasonPresets = [
+	"Exact duplicate",
+	"Same question, different wording",
+	"Likely to get the same answers",
+	"Same topic, different questions",
+]
+
 export default function DuplicatesPage() {
 	const duplicateDetections = useQuery(api.admin.questions.getPendingDuplicateDetections)
 	const progress = useQuery(api.admin.duplicates.getLatestDuplicateDetectionProgress)
@@ -40,10 +47,14 @@ export default function DuplicatesPage() {
 	const [keepQuestionId, setKeepQuestionId] = React.useState<Id<"questions"> | null>(null)
 	const [editingQuestionId, setEditingQuestionId] = React.useState<Id<"questions"> | null>(null)
 	const [editedText, setEditedText] = React.useState("")
-	const [rejectReasons, setRejectReasons] = React.useState<Record<string, string>>({})
+	const [reviewReasons, setReviewReasons] = React.useState<Record<string, string>>({})
 	const [isDetecting, setIsDetecting] = React.useState(false)
 	const [threshold, setThreshold] = React.useState([0.95])
 
+
+	const setReviewReason = (detectionId: Id<"duplicateDetections">, reason: string) => {
+		setReviewReasons(previous => ({ ...previous, [detectionId]: reason }))
+	}
 
 	const handleStartDetection = async () => {
 		try {
@@ -82,7 +93,7 @@ export default function DuplicatesPage() {
 				detectionId,
 				questionIdsToDelete: Array.from(selectedToDelete),
 				keepQuestionId,
-                reason: rejectReasons[detectionId] || "",
+                reason: reviewReasons[detectionId] || "",
                 expectedRevisions: detection.questions.map(question => ({ questionId: question._id, revision: question.reviewRevision ?? 0 }))
 			})
 			toast.success("Duplicates resolved")
@@ -99,10 +110,10 @@ export default function DuplicatesPage() {
 			await updateStatus({
 				detectionId,
 				status: "rejected",
-				rejectReason: rejectReasons[detectionId] || ""
+				rejectReason: reviewReasons[detectionId] || ""
 			})
 			toast.success("Detection rejected")
-			setRejectReasons(prev => {
+			setReviewReasons(prev => {
 				const next = { ...prev }
 				delete next[detectionId]
 				return next
@@ -115,7 +126,7 @@ export default function DuplicatesPage() {
 	const handleSaveEdit = async (questionId: Id<"questions">, detectionId: Id<"duplicateDetections">) => {
         setBusy(true)
 		try {
-			await updateQuestion({ id: questionId, text: editedText, expectedRevision: editRevision, reviewSource: "duplicates", reviewReason: rejectReasons[detectionId] || "" })
+			await updateQuestion({ id: questionId, text: editedText, expectedRevision: editRevision, reviewSource: "duplicates", reviewReason: reviewReasons[detectionId] || "" })
 			toast.success("Question updated")
 			setEditingQuestionId(null)
 		} catch (error) {
@@ -230,7 +241,7 @@ export default function DuplicatesPage() {
 
 															/>
 															<div className="flex flex-col gap-1">
-																<Button size="icon" className="size-8 bg-green-600 hover:bg-green-700" aria-label="Save edit" disabled={busy || !editedText.trim() || !rejectReasons[detection._id]?.trim()} onClick={() => { void handleSaveEdit(q._id, detection._id) }}><Save className="size-3.5" /></Button>
+																<Button size="icon" className="size-8 bg-green-600 hover:bg-green-700" aria-label="Save edit" disabled={busy || !editedText.trim() || !reviewReasons[detection._id]?.trim()} onClick={() => { void handleSaveEdit(q._id, detection._id) }}><Save className="size-3.5" /></Button>
 																<Button size="icon" variant="ghost" className="size-8" aria-label="Discard edit" disabled={busy} onClick={() => setEditingQuestionId(null)}><X className="size-3.5" /></Button>
 															</div>
 														</div>
@@ -279,12 +290,27 @@ export default function DuplicatesPage() {
 
                                 <div className="pt-6 border-t space-y-3">
                                     <Label htmlFor={`reason-${detection._id}`}>Review reason</Label>
-                                    <Input id={`reason-${detection._id}`} placeholder="Explain the edit, duplicate match, or rejection…" maxLength={2000} value={rejectReasons[detection._id] || ""} disabled={busy} onChange={event => setRejectReasons(previous => ({ ...previous, [detection._id]: event.target.value }))} />
+                                    <div className="flex flex-wrap gap-2" role="group" aria-label="Review reason presets">
+                                        {reasonPresets.map(reason => (
+                                            <Button
+                                                key={reason}
+                                                type="button"
+                                                size="sm"
+                                                variant={reviewReasons[detection._id] === reason ? "default" : "outline"}
+                                                aria-pressed={reviewReasons[detection._id] === reason}
+                                                disabled={busy}
+                                                onClick={() => setReviewReason(detection._id, reason)}
+                                            >
+                                                {reason}
+                                            </Button>
+                                        ))}
+                                    </div>
+                                    <Input id={`reason-${detection._id}`} placeholder="Explain the edit, duplicate match, or rejection…" maxLength={2000} value={reviewReasons[detection._id] || ""} disabled={busy} onChange={event => setReviewReason(detection._id, event.target.value)} />
                                     <div className="flex flex-wrap items-center justify-between gap-3">
                                         <p className="text-sm text-muted-foreground">{selectedGroupId === detection._id && keepQuestionId ? `${selectedToDelete.size} copies will be retired; original records are preserved.` : "Select one question to retain in this group."}</p>
                                         <div className="flex gap-2">
-                                            <Button variant="outline" disabled={busy || editingQuestionId !== null || !rejectReasons[detection._id]?.trim()} onClick={() => { void handleReject(detection._id) }}>Reject detection</Button>
-                                            <Button disabled={busy || editingQuestionId !== null || selectedGroupId !== detection._id || !keepQuestionId || !rejectReasons[detection._id]?.trim()} onClick={() => { void handleApprove(detection._id) }}>Resolve duplicates</Button>
+                                            <Button variant="outline" disabled={busy || editingQuestionId !== null || !reviewReasons[detection._id]?.trim()} onClick={() => { void handleReject(detection._id) }}>Reject detection</Button>
+                                            <Button disabled={busy || editingQuestionId !== null || selectedGroupId !== detection._id || !keepQuestionId || !reviewReasons[detection._id]?.trim()} onClick={() => { void handleApprove(detection._id) }}>Resolve duplicates</Button>
                                         </div>
                                     </div>
                                 </div>
