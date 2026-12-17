@@ -60,6 +60,7 @@ export function QuestionReviewHistory({
                 )}
               </div>
               <p className="text-sm">{review.reason}</p>
+              {review.duplicateNote && <p className="text-sm text-muted-foreground">{review.duplicateNote}</p>}
               {review.changes.map((change) => (
                 <div
                   className="text-sm text-muted-foreground"

@@ -91,6 +91,7 @@ import type * as lib_aiUsage from "../lib/aiUsage.js";
 import type * as lib_brief from "../lib/brief.js";
 import type * as lib_credits from "../lib/credits.js";
 import type * as lib_curationMetrics from "../lib/curationMetrics.js";
+import type * as lib_duplicateFeedback from "../lib/duplicateFeedback.js";
 import type * as lib_emails from "../lib/emails.js";
 import type * as lib_embeddings from "../lib/embeddings.js";
 import type * as lib_errorData from "../lib/errorData.js";
@@ -224,6 +225,7 @@ declare const fullApi: ApiFromModules<{
   "lib/brief": typeof lib_brief;
   "lib/credits": typeof lib_credits;
   "lib/curationMetrics": typeof lib_curationMetrics;
+  "lib/duplicateFeedback": typeof lib_duplicateFeedback;
   "lib/emails": typeof lib_emails;
   "lib/embeddings": typeof lib_embeddings;
   "lib/errorData": typeof lib_errorData;

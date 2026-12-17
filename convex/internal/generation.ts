@@ -1,3 +1,4 @@
+import { examplesForPrompt, reviewedPairs } from "../lib/duplicateFeedback.js";
 import { ConvexError, v } from "convex/values";
 import { api, internal } from "../_generated/api.js";
 import { internalMutation, internalQuery, QueryCtx } from "../_generated/server.js";
@@ -237,7 +238,8 @@ async function readBriefExamples(
     otherStyles.push({ text: picked.text ?? "", style: latestActiveVersion(versions)?.name ?? slug });
   }
 
-  return { kept, rejected, otherStyles };
+  const pairs = await reviewedPairs(ctx, new Set(ownVersions.map(row => row._id)));
+  return { kept, rejected, otherStyles, duplicateExamples: examplesForPrompt(pairs) };
 }
 
 export const buildGenerationPrompt = internalQuery({
@@ -346,6 +348,7 @@ export const createGenerationRun = internalMutation({
       v.literal("nightly_pool"),
       v.literal("newsletter"),
       v.literal("remix"),
+      v.literal("duplicate_check"),
       v.literal("quality_check"),
       v.literal("admin_experiment"),
     ),
@@ -678,6 +681,7 @@ export const getGenerationRun = internalQuery({
         v.literal("nightly_pool"),
         v.literal("newsletter"),
         v.literal("remix"),
+        v.literal("duplicate_check"),
         v.literal("quality_check"),
         v.literal("admin_experiment"),
       ),

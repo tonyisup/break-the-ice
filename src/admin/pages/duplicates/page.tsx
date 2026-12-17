@@ -24,15 +24,14 @@ import { Slider } from "@/components/ui/slider"
 import { Label } from "@/components/ui/label"
 import { QuestionReviewHistory } from "@/admin/components/QuestionReviewHistory"
 
-const reasonPresets = [
-	"Exact duplicate",
-	"Same question, different wording",
-	"Likely to get the same answers",
-	"Same topic, different questions",
-]
+import { duplicateLabels } from "@convex/lib/questionReviewValidators"
+
+const reasonPresets = Object.values(duplicateLabels)
 
 export default function DuplicatesPage() {
 	const duplicateDetections = useQuery(api.admin.questions.getPendingDuplicateDetections)
+	const calibration = useQuery(api.admin.duplicates.reviewCalibration)
+	const [checkBorderline, setCheckBorderline] = React.useState(false)
 	const progress = useQuery(api.admin.duplicates.getLatestDuplicateDetectionProgress)
 
 	const updateStatus = useMutation(api.admin.questions.updateDuplicateDetectionStatus)
@@ -47,6 +46,7 @@ export default function DuplicatesPage() {
 	const [keepQuestionId, setKeepQuestionId] = React.useState<Id<"questions"> | null>(null)
 	const [editingQuestionId, setEditingQuestionId] = React.useState<Id<"questions"> | null>(null)
 	const [editedText, setEditedText] = React.useState("")
+	const [notes, setNotes] = React.useState<Record<string, string>>({})
 	const [reviewReasons, setReviewReasons] = React.useState<Record<string, string>>({})
 	const [isDetecting, setIsDetecting] = React.useState(false)
 	const [threshold, setThreshold] = React.useState([0.95])
@@ -59,8 +59,8 @@ export default function DuplicatesPage() {
 	const handleStartDetection = async () => {
 		try {
 			setIsDetecting(true)
-			await detectDuplicatesAction({ threshold: threshold[0] })
-			toast.success("Duplicate detection started")
+			await detectDuplicatesAction({ threshold: threshold[0], checkBorderline })
+			toast.success("Duplicate scan finished")
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : "Failed to start detection")
 			setIsDetecting(false)
@@ -93,6 +93,7 @@ export default function DuplicatesPage() {
 				detectionId,
 				questionIdsToDelete: Array.from(selectedToDelete),
 				keepQuestionId,
+                note: notes[detectionId]?.trim() || undefined,
                 reason: reviewReasons[detectionId] || "",
                 expectedRevisions: detection.questions.map(question => ({ questionId: question._id, revision: question.reviewRevision ?? 0 }))
 			})
@@ -110,6 +111,7 @@ export default function DuplicatesPage() {
 			await updateStatus({
 				detectionId,
 				status: "rejected",
+				note: notes[detectionId]?.trim() || undefined,
 				rejectReason: reviewReasons[detectionId] || ""
 			})
 			toast.success("Detection rejected")
@@ -181,6 +183,23 @@ export default function DuplicatesPage() {
 				</div>
 			</div>
 
+			<div className="space-y-2 rounded-xl border p-4 text-sm">
+				{calibration && (
+					<div className="flex flex-wrap items-center gap-3">
+						<p>On recent reviews, a {Math.round(calibration.cutoff * 100)}% cutoff would have flagged {calibration.hits} of {calibration.positives} duplicates and {calibration.falseAlarms} of {calibration.negatives} distinct pairs.</p>
+						<Button size="sm" variant="outline" disabled={isDetecting || progress?.status === "running" || threshold[0] === calibration.cutoff}
+							onClick={() => setThreshold([calibration.cutoff])}>Use suggested cutoff</Button>
+					</div>
+				)}
+				<label className="flex items-center gap-2">
+					<input type="checkbox" checked={checkBorderline} disabled={isDetecting || progress?.status === "running"}
+						onChange={event => setCheckBorderline(event.target.checked)} />
+					Use AI to check up to 12 pairs within two percentage points below the cutoff
+				</label>
+				<p className="text-muted-foreground">This uses the daily AI budget when reviewed examples are available. Matches still need your review.</p>
+				{progress?.errors.map(error => <p role="alert" key={error}>{error}</p>)}
+			</div>
+
 			{progress?.status === 'running' && (
 				<div className="bg-blue-500/10 border border-blue-500/20 rounded-2xl p-6 space-y-4">
 					<div className="flex items-center justify-between">
@@ -212,7 +231,7 @@ export default function DuplicatesPage() {
 									<span className="text-xs font-medium text-muted-foreground">{detection.reason}</span>
 								</div>
 								<Badge className={`${detection.confidence > 0.9 ? 'bg-red-500' : 'bg-amber-500'} text-white`}>
-									{(detection.confidence * 100).toFixed(0)}% Confidence
+									{(detection.confidence * 100).toFixed(0)}% similarity
 								</Badge>
 							</div>
 
@@ -306,6 +325,11 @@ export default function DuplicatesPage() {
                                         ))}
                                     </div>
                                     <Input id={`reason-${detection._id}`} placeholder="Explain the edit, duplicate match, or rejection…" maxLength={2000} value={reviewReasons[detection._id] || ""} disabled={busy} onChange={event => setReviewReason(detection._id, event.target.value)} />
+                                    {editingQuestionId === null && (
+                                        <Input aria-label="Optional duplicate review note" placeholder="Optional note for admins only" maxLength={2000}
+                                            value={notes[detection._id] ?? ""} disabled={busy}
+                                            onChange={event => setNotes(previous => ({ ...previous, [detection._id]: event.target.value }))} />
+                                    )}
                                     <div className="flex flex-wrap items-center justify-between gap-3">
                                         <p className="text-sm text-muted-foreground">{selectedGroupId === detection._id && keepQuestionId ? `${selectedToDelete.size} copies will be retired; original records are preserved.` : "Select one question to retain in this group."}</p>
                                         <div className="flex gap-2">

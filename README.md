@@ -45,6 +45,26 @@ it gave an editorial reason. A style with a set form, like either/or, keeps ques
 as three words; every other style needs six. A topic is a theme chosen on purpose: a question
 asked for with no topic is written for the style and tone alone.
 
+Duplicate reviews also guide the brief. From the last 60 duplicate reviews, it shows up
+to two duplicate pairs and two distinct pairs involving the requested style. Both questions
+must still have their reviewed wording and be public library questions. Retired copies with
+public links qualify. Undo removes a decision from future examples. Only the decision and
+recognized preset describe the pair to the model. Free text and optional notes stay in admin.
+
+In **Admin → Duplicates**, a suggested similarity cutoff appears when at least five eligible
+pairs of each kind support a useful split. It balances the share of duplicates caught and the
+share of distinct pairs left alone. The counts describe previously reviewed pairs only.
+Use **Use suggested cutoff** to change the slider for the next scan. The optional AI check
+uses the system budget to compare up to 12 pairs within two percentage points below the
+cutoff against reviewed examples. It can add pending matches. Only an admin can retire a copy.
+
+For a rollback after duplicate feedback has been used, revert the behavior while keeping
+the Convex schema and readers compatible with existing rows. Keep `duplicate_check` in
+the generation run purpose and `getGenerationRun` return validator, including for failed
+runs. Keep the optional `duplicateCategory` and `duplicateNote` fields on `questionReviews`,
+the category validator, and the schema-derived `getReviewHistory` return fields. Disabling
+AI checks leaves existing runs and ordinary review metadata in place.
+
 The lines are in [`convex/data/briefLines.ts`](./convex/data/briefLines.ts) and reach the
 database through a one-time step, run straight after the deploy that brings the brief:
 `npx convex run --prod internal/migrations:seedBriefLines '{"dryRun":true}'`, then

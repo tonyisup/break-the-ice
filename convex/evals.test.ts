@@ -604,7 +604,7 @@ describe("generateEvalBatch", () => {
     expect(batch.definitions.topic).toEqual({ slug: "food", name: "Food", definition: "Cooking and eating." });
     expect(batch.temperature).toBe(0.3);
     expect(create.mock.calls[0][0]).toMatchObject({ model: batch.model, temperature: 0.3 });
-    expect(batch.promptLabel).toBe("brief-v2");
+    expect(batch.promptLabel).toBe("brief-v3");
     expect(batch.candidates).toEqual([
       {
         text: "Which dish would you cook for a stranger on a desert island?",
@@ -816,7 +816,7 @@ describe("generateEvalBatch", () => {
       prompt: { systemPrompt: "You write icebreakers a coach reads out.", userPrompt: "Write 1. Return JSON." },
     });
 
-    expect(brief.promptLabel).toBe("brief-v2");
+    expect(brief.promptLabel).toBe("brief-v3");
     expect(given.promptLabel).toBe("given");
     const [system, user] = create.mock.calls[0][0].messages.map((message: { content: string }) => message.content);
     expect(system).toMatch(/^You write icebreaker questions for Break the Ice\./);
@@ -824,7 +824,7 @@ describe("generateEvalBatch", () => {
     expect(user).toMatch(/^Style: Desert Island\. Prioritization game\.\nTone: Witty\. Witty\n/);
     const runs = await t.run((ctx) => ctx.db.query("generationRuns").collect());
     expect(runs.map((run) => [run.promptLabel, run.blueprintId])).toEqual([
-      ["brief-v2", undefined],
+      ["brief-v3", undefined],
       ["given", undefined],
     ]);
     expect(await t.run((ctx) => ctx.db.query("promptBlueprints").collect())).toEqual([]);

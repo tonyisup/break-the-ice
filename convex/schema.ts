@@ -9,7 +9,7 @@ import {
   topicVersionFields,
 } from "./lib/taxonomy.js";
 
-import { editorialReason, reviewSnapshot } from "./lib/questionReviewValidators.js";
+import { duplicateCategory, editorialReason, reviewSnapshot } from "./lib/questionReviewValidators.js";
 import { qualityCheckSnapshot } from "./lib/qualityCheck.js";
 import { generationProgressStage } from "./lib/generationProgress.js";
 import { rateLimitTables } from "convex-helpers/server/rateLimit";
@@ -40,6 +40,7 @@ const generationRunPurpose = v.union(
   // One call that judges a generated question (internal/qualityCheck.ts). Its run has no
   // prompt label, and names the question it judged as sourceQuestionId.
   v.literal("quality_check"),
+  v.literal("duplicate_check"),
   // One cell and model of a generator experiment (admin/generator.ts).
   v.literal("admin_experiment"),
 );
@@ -563,6 +564,8 @@ export default defineSchema({
     // Why a pending question was rejected, in the quality check's own reason codes, so these
     // decisions can calibrate it later (qualityCheckContext). Optional: a reject needs none.
     reasons: v.optional(v.array(editorialReason)),
+    duplicateCategory: v.optional(duplicateCategory),
+    duplicateNote: v.optional(v.string()),
     source: v.union(v.literal("pruning"), v.literal("duplicates"), v.literal("question")),
     pruningId: v.optional(v.id("pruning")),
     detectionId: v.optional(v.id("duplicateDetections")),
