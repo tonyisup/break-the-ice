@@ -58,6 +58,13 @@ Use **Use suggested cutoff** to change the slider for the next scan. The optiona
 uses the system budget to compare up to 12 pairs within two percentage points below the
 cutoff against reviewed examples. It can add pending matches. Only an admin can retire a copy.
 
+For a rollback after duplicate feedback has been used, revert the behavior while keeping
+the Convex schema and readers compatible with existing rows. Keep `duplicate_check` in
+the generation run purpose and `getGenerationRun` return validator, including for failed
+runs. Keep the optional `duplicateCategory` and `duplicateNote` fields on `questionReviews`,
+the category validator, and the schema-derived `getReviewHistory` return fields. Disabling
+AI checks leaves existing runs and ordinary review metadata in place.
+
 The lines are in [`convex/data/briefLines.ts`](./convex/data/briefLines.ts) and reach the
 database through a one-time step, run straight after the deploy that brings the brief:
 `npx convex run --prod internal/migrations:seedBriefLines '{"dryRun":true}'`, then

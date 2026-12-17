@@ -1,4 +1,4 @@
-import { calibrate, reviewedPairs } from "../lib/duplicateFeedback.js";
+import { calibrate, calibrationSamples } from "../lib/duplicateFeedback.js";
 import { v } from "convex/values";
 import { mutation, query } from "../_generated/server.js";
 import { ensureAdmin } from "../auth.js";
@@ -184,6 +184,6 @@ export const reviewCalibration = query({
   })),
   handler: async ctx => {
     await ensureAdmin(ctx);
-    return calibrate(await reviewedPairs(ctx));
+    return calibrate(await calibrationSamples(ctx));
   },
 });

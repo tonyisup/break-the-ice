@@ -3,7 +3,8 @@ import { convexTest } from "convex-test";
 import { afterEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api.js";
 import schema from "./schema.js";
-import { calibrate, reviewedPairs } from "./lib/duplicateFeedback.js";
+import { saveBorderlineMatches } from "./internal/ai.js";
+import { calibrate, calibrationSamples, reviewedPairs } from "./lib/duplicateFeedback.js";
 import { openRouterClient } from "./lib/generationRunner.js";
 
 afterEach(() => {
@@ -156,7 +157,7 @@ test.each(["true", "false", "invalid"])(
     expect(progress?.errors.length).toBe(verdict === "invalid" ? 1 : 0);
     expect(progress?.duplicatesFound).toBe(verdict === "true" ? 1 : 0);
     const run = await t.run((ctx) => ctx.db.query("generationRuns").unique());
-    expect(run).toMatchObject({
+    expect(await t.query(internal.internal.generation.getGenerationRun, { runId: run!._id })).toMatchObject({
       purpose: "duplicate_check",
       status: verdict === "invalid" ? "failed" : "succeeded",
     });
@@ -189,4 +190,56 @@ test("AI skips private candidates and cannot queue a pair withdrawn during a che
       reason: "AI match",
     }),
   ).toBeNull();
+});
+
+test("a failed queue write preserves prior saves and allows later matches", async () => {
+  const { ids } = await setup();
+  const runMutation = vi
+    .fn()
+    .mockResolvedValueOnce("saved")
+    .mockRejectedValueOnce(new Error("write failed"))
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce("saved");
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const errors: string[] = [];
+  const candidates = [ids.a, ids.b, ids.first, ids.second].map((first, i, list) => ({
+    first,
+    second: list[(i + 1) % list.length],
+    score: 0.94,
+    pair: ["First?", "Second?"],
+  }));
+  expect(await saveBorderlineMatches({ runMutation }, candidates, [true, true, true, true], errors)).toBe(2);
+  expect(runMutation).toHaveBeenCalledTimes(4);
+  expect(log).toHaveBeenCalledOnce();
+  expect(errors).toEqual(["Could not save AI match 2 for review."]);
+});
+
+test("calibration waits for the reviewed wording's vector and ignores the pre-edit scan score", async () => {
+  const { admin, ids, t } = await setup();
+  const detectionId = await t.mutation(internal.internal.questions.saveDuplicateDetection, {
+    questionIds: [ids.first, ids.second],
+    confidence: 0.94,
+    reason: "High embedding similarity (0.9400)",
+  });
+  const text = "What time do you eat breakfast?";
+  await admin.mutation(api.admin.questions.updateQuestion, {
+    id: ids.second,
+    text,
+    expectedRevision: 0,
+    reviewReason: "Change the invitation",
+    reviewSource: "duplicates",
+  });
+  await admin.mutation(api.admin.questions.updateDuplicateDetectionStatus, {
+    detectionId: detectionId!,
+    status: "rejected",
+    rejectReason: "Same topic, different questions",
+  });
+  expect(await t.run((ctx) => reviewedPairs(ctx))).toHaveLength(1);
+  expect(await t.run((ctx) => calibrationSamples(ctx))).toEqual([]);
+  await t.mutation(internal.internal.questions.addEmbedding, {
+    questionId: ids.second,
+    expectedText: text,
+    embedding: [0.8, 0.6],
+  });
+  expect(await t.run((ctx) => calibrationSamples(ctx))).toEqual([{ duplicate: false, score: 0.8 }]);
 });

@@ -107,7 +107,7 @@ export const populateMissingToneEmbeddings = internalAction({
 
 type Candidate = { first: Id<"questions">; second: Id<"questions">; score: number };
 
-async function checkBorderline(ctx: ActionCtx, candidates: Candidate[]) {
+async function checkBorderline(ctx: ActionCtx, candidates: Candidate[], errors: string[]) {
   const batch = await ctx.runQuery(internal.internal.questions.borderlineContext, { candidates });
   if (!batch.candidates.length) return 0;
   await ensureAiBudget(ctx, "system");
@@ -140,14 +140,28 @@ async function checkBorderline(ctx: ActionCtx, candidates: Candidate[]) {
     await markRunFailed(ctx, runId, error, "Duplicate check failed");
     throw error;
   }
+  return saveBorderlineMatches(ctx, batch.candidates, decisions, errors);
+}
+
+export async function saveBorderlineMatches(
+  ctx: Pick<ActionCtx, "runMutation">,
+  candidates: (Candidate & { pair: string[] })[],
+  decisions: boolean[],
+  errors: string[],
+) {
   let found = 0;
-  for (const [i, candidate] of batch.candidates.entries()) {
+  for (const [i, candidate] of candidates.entries()) {
     if (!decisions[i]) continue;
-    const saved = await ctx.runMutation(internal.internal.questions.saveDuplicateDetection, {
-      questionIds: [candidate.first, candidate.second], expectedText: candidate.pair,
-      confidence: candidate.score, reason: "AI flagged a possible match below the similarity cutoff",
-    });
-    if (saved) found++;
+    try {
+      const saved = await ctx.runMutation(internal.internal.questions.saveDuplicateDetection, {
+        questionIds: [candidate.first, candidate.second], expectedText: candidate.pair,
+        confidence: candidate.score, reason: "AI flagged a possible match below the similarity cutoff",
+      });
+      if (saved) found++;
+    } catch (error) {
+      console.error("Error saving duplicate:", error);
+      errors.push(`Could not save AI match ${i + 1} for review.`);
+    }
   }
   return found;
 }
@@ -254,7 +268,7 @@ export const detectDuplicateQuestionsStreaming = internalAction({
 
 			if (candidates.length) {
 				try {
-					duplicatesFound += await checkBorderline(ctx, candidates.sort((a, b) => b.score - a.score));
+					duplicatesFound += await checkBorderline(ctx, candidates.sort((a, b) => b.score - a.score), errors);
 				} catch {
 					errors.push("The extra AI check could not finish. Standard similarity results are available.");
 				}

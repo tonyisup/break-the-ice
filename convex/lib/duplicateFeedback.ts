@@ -1,5 +1,6 @@
 import type { Doc, Id } from "../_generated/dataModel.js";
 import type { QueryCtx } from "../_generated/server.js";
+import { cosineSimilarity } from "./embeddings.js";
 import { isQuestionPublic, isUserWrittenQuestion } from "./questionAccess.js";
 import { categoryForReason, duplicateLabels } from "./questionReviewValidators.js";
 
@@ -12,7 +13,7 @@ export function publicLibraryText(q: Doc<"questions"> | null) {
 export type ReviewedPair = {
   pair: string[];
   duplicate: boolean;
-  score: number;
+  questionIds: Id<"questions">[];
   label: string;
 };
 
@@ -37,8 +38,7 @@ export async function reviewedPairs(ctx: QueryCtx, styles?: Set<Id<"styles">>) {
       if (
         !detection ||
         detection.status !== (duplicate ? "approved" : "rejected") ||
-        detection.questionIds.length !== 2 ||
-        !Number.isFinite(detection.confidence)
+        detection.questionIds.length !== 2
       )
         return null;
       const changes = await ctx.db
@@ -72,7 +72,7 @@ export async function reviewedPairs(ctx: QueryCtx, styles?: Set<Id<"styles">>) {
           : duplicate
             ? "Duplicate"
             : "Different questions";
-      return { pair, duplicate, label, score: detection.confidence };
+      return { pair, duplicate, label, questionIds: detection.questionIds };
     }),
   );
   return pairs.filter((pair) => pair !== null);
@@ -87,9 +87,35 @@ export function examplesForPrompt(pairs: ReviewedPair[]) {
   );
 }
 
+type CalibrationSample = { duplicate: boolean; score: number };
+
+// The scan can predate an edit. In the same snapshot as the wording checks,
+// rescore from current vectors. syncReviewedEmbedding deletes old vectors on
+// edit and addEmbedding checks the wording before installing a replacement.
+export async function calibrationSamples(ctx: QueryCtx) {
+  const pairs = await reviewedPairs(ctx);
+  const samples = await Promise.all(
+    pairs.map(async ({ questionIds, duplicate }) => {
+      const [a, b] = await Promise.all(
+        questionIds.map(async (id) => {
+          const row = await ctx.db
+            .query("question_embeddings")
+            .withIndex("by_questionId", (q) => q.eq("questionId", id))
+            .first();
+          return row?.embedding;
+        }),
+      );
+      if (!a || !b || a.length !== b.length || !a.some(Boolean) || !b.some(Boolean)) return null;
+      const score = cosineSimilarity(a, b);
+      return Number.isFinite(score) ? { duplicate, score } : null;
+    }),
+  );
+  return samples.filter((sample) => sample !== null);
+}
+
 // Backtest only on the pairs admins saw. Equal weight for each class keeps a
 // long run of approvals from drowning out the few distinct pairs, or vice versa.
-export function calibrate(pairs: Pick<ReviewedPair, "duplicate" | "score">[]) {
+export function calibrate(pairs: CalibrationSample[]) {
   const positives = pairs.filter((p) => p.duplicate).length;
   const negatives = pairs.length - positives;
   if (Math.min(positives, negatives) < 5) return null;
